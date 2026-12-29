@@ -10,9 +10,10 @@ import json
 import signal
 import pathlib
 import sys
-import random
-import subprocess
-import re
+from ui.library import library_panel, bind_library
+from maintenance import kobold
+from maintenance.downloads import ensure_model
+from ui.editor import editor_panel, bind_editor
 import shutil
 
 import gradio as gr
@@ -46,15 +47,6 @@ def prepare_runtime_environment() -> None:
 # UI helpers (undo/redo)
 # =========================
 
-def _push_history(text: str, undo_stack: List[str], redo_stack: List[str]) -> Tuple[List[str], List[str]]:
-    # undo_stack は「過去の状態」を積む。redo は新操作が入ったら消す。
-    undo_stack = list(undo_stack)
-    redo_stack = list(redo_stack)
-    undo_stack.append(text)
-    redo_stack.clear()
-    return undo_stack, redo_stack
-
-
 def _undo(current: str, undo_stack: List[str], redo_stack: List[str]) -> Tuple[str, List[str], List[str]]:
     undo_stack = list(undo_stack)
     redo_stack = list(redo_stack)
@@ -79,55 +71,6 @@ def _redo(current: str, undo_stack: List[str], redo_stack: List[str]) -> Tuple[s
     return nxt, undo_stack, redo_stack
 
 
-def _build_prompt(title: str, genre: str, characters: str, background: str, additional: str, free_instr: str, current_text: str) -> str:
-    """
-    UIの各入力から KoboldCpp に渡すプロンプトを作る。
-    current_text を渡すことで「続き生成」っぽく動く。
-    """
-    parts = []
-    
-    if free_instr.strip():
-        parts.append(f"/【指示】/\n{free_instr.strip()}\n")
-    else:
-        parts.append("/【指示】/\n以下の設定に従って文章の続きを生成せよ\n")
-
-    if title.strip():
-        parts.append(f"/【タイトル】/\n{title.strip()}")
-    else:
-        parts.append("/【タイトル】/\n特になし")
-
-    if genre.strip():
-        parts.append(f"/【ジャンル】/\n{genre.strip()}")  
-    else:
-        parts.append("/【ジャンル】/\n特になし")  
-
-    if characters.strip():
-        parts.append(f"/【登場人物】/\n{characters.strip()}")  
-    else:
-        parts.append("/【登場人物】/\n特になし")  
-
-    if background.strip():
-        parts.append(f"/【舞台背景】/\n{background.strip()}") 
-    else:
-        parts.append("/【舞台背景】/\n特になし") 
-
-    if additional.strip():
-        parts.append(f"/【続きのストーリー展開】/\n{additional.strip()}")
-    else:
-        parts.append("/【続きのストーリー展開】/\n自由に展開せよ")
-
-    if current_text.strip():
-        parts.append(f"/【本文】/\n{current_text.strip()}")
-    else:
-        parts.append("/【本文】/\n")
-    
-    return "\n".join(parts)
-
-
-# =========================
-# Gradio UI
-# =========================
-
 def build_ui() -> gr.Blocks:
     backend = KoboldCppBackend(KoboldCppConfig(base_url="http://127.0.0.1:5001"))
     gse=Gscript_editer()
@@ -136,31 +79,15 @@ def build_ui() -> gr.Blocks:
         # undo/redo stacks
         undo_stack = gr.State([])  # List[str]
         redo_stack = gr.State([])  # List[str]
-        doc_state=gr.State("")
         gscripts_state=gr.State(backend.gscript)
         gsc_edit_state=gr.State({}) #dict
         gsc_edit_state_text=gr.State([]) #List[str]
-        git_state=gr.State(False)
 
-        with gr.Row():
-            gr.Markdown("# Easy Novel Assistant OsuChitsu")
-
+        library = library_panel()
         with gr.Row():
             with gr.Column(scale=2, min_width=480):
-                with gr.Row():
-                    with gr.Column(scale=2):
-                        output_display = gr.Textbox(
-                            label="出力表示",
-                            lines=35,
-                            placeholder="ここに生成された小説が表示されます。",
-                            interactive=True,
-                            max_lines=35
-                        )
-
-                with gr.Row():
-                    retry_btn = gr.Button("リトライ",variant="primary")
-                    undo_btn = gr.Button("undo")
-                    redo_btn = gr.Button("redo")
+                editor = editor_panel()
+                output_display, undo_btn, redo_btn = editor[:3]
 
             with gr.Column(scale=1):
                 with gr.Tabs():
@@ -177,6 +104,11 @@ def build_ui() -> gr.Blocks:
                                 original_gscripts=gr.Checkbox(False,label="オリジナルのガタライズスクリプトを使用")
                             original_file=gr.File(visible="hidden")
                             
+                    with gr.TabItem("人物・世界"):
+                        gr.Markdown("種類に「人物」または「世界」を入力。名前や別名が本文・展開・書き直し指示に出た設定を生成時に追加します。")
+                        lore = gr.Dataframe(headers=["種類", "名前", "別名（読点区切り）", "設定"],
+                                            column_count=4, type="array", interactive=True)
+
                     with gr.TabItem("パラメータ"):
                         temperature = gr.Slider(0.0, 1.0, value=0.7, step=0.05, label="temperature", interactive=True,info="このパラメータが高いほど意外性のある文章になります。")
                         top_k = gr.Slider(1, 64, value=40, step=1, label="top_k", interactive=True,info="このパラメータが高いほどより多様な語彙を使用するようになります。")
@@ -220,13 +152,21 @@ def build_ui() -> gr.Blocks:
                         status = gr.Markdown("")
 
                     with gr.TabItem("保存/終了"):
-                        extxt=gr.DownloadButton("出力文をtxt保存")
-                        exjson=gr.DownloadButton("設定＋出力をjson保存")
+                        extxt=gr.DownloadButton("現在の章をTXT保存")
+                        exjson=gr.DownloadButton("現在の章＋基本設定をJSON保存（旧形式）")
                         imjson=gr.Button("設定＋出力をjsonファイルから読み込む")
                         uploadfile=gr.File(visible="hidden",interactive=True)
                         file_status=gr.Markdown("           下の青い文字を押してダウンロードしてください",visible="hidden")
                         downloadfile=gr.File(visible="hidden",interactive=False,show_label=False)
-                        update_button=gr.Button("アプリの更新",variant="secondary",visible=not is_pyinstaller_bundle())
+                        gr.Markdown(f"**起動時の本体**　{gic.version()}")
+                        with gr.Row(visible=not is_pyinstaller_bundle()):
+                            check_app_btn = gr.Button("本体の更新を確認")
+                            update_button = gr.Button("本体を更新")
+                        versions = gr.Textbox(label="同梱KoboldCpp", value=kobold.installed(), interactive=False)
+                        with gr.Row():
+                            check_btn = gr.Button("最新版を確認")
+                            install_btn = gr.Button("同梱KoboldCppを更新")
+                        update_status = gr.Textbox(label="更新結果", interactive=False)
                         exit_button=gr.Button("アプリ終了",variant="stop")
                     
                     with gr.TabItem("ガタライズスクリプト作成"):
@@ -268,12 +208,6 @@ def build_ui() -> gr.Blocks:
         original_gscripts.input(switch_bool,inputs=[original_gscripts],outputs=[original_file]).then(switch_dict,inputs=[original_gscripts,gscripts_state],
                                                                                                     outputs=[gscripts_state])
 
-        def save_before(current_text: str):
-            if current_text is None or current_text =="":
-                return gr.State("")
-            return gr.State(current_text)
-        output_display.change(save_before,inputs=[output_display],outputs=[doc_state])
-
         def on_change_base_url(new_url: str):
             backend.config.base_url = new_url
             return f"base_url を {new_url} に設定しました。"
@@ -284,87 +218,6 @@ def build_ui() -> gr.Blocks:
 
         base_url.change(on_change_base_url, inputs=[base_url], outputs=[status])
         koboldcpp_exe.change(on_change_kobold_path,inputs=[koboldcpp_exe],outputs=[])
-
-        def on_retry_stream(
-            current_text: str,
-            title: str,
-            genre: str,
-            characters: str,
-            background:str,
-            additional:str,
-            free_instr: str,
-            temperature: float,
-            top_k: int,
-            top_p: float,
-            repeat_penalty: float,
-            max_new_tokens: int,
-            before: str,
-            replace:bool=False,
-            replacelist:dict={},
-            cut_mode: str="シンプル",
-            exepath="koboldcpp"
-        ):
-            # undo 用に、生成前を保存（redoはクリア）
-            #undo_stack, redo_stack = _push_history(current_text, undo_stack, redo_stack)
-        
-            prompt = _build_prompt(title,genre,characters,background, additional, free_instr, current_text)
-            header = _build_prompt(title,genre,characters,background, additional, free_instr, "")
-            params = {
-                "temperature": temperature,
-                "top_k": top_k,
-                "top_p": top_p,
-                "repeat_penalty": repeat_penalty,
-                "max_new_tokens": max_new_tokens,
-            }
-
-            def tail_ereaser(text: str,keyword: str):
-                return re.sub(keyword,"",text)
-        
-            base = current_text
-            acc = ""  # 生成済みを蓄積
-        
-            try:
-                first=True
-                for delta in backend.generate_polled_stream(prompt, params,header,current_text,cut_mode,exepath,max_new_tokens):
-                    if first and base != "":
-                        first=False
-                        continue
-                    elif first and before != base and len(base)<1:
-                        first=False
-                        backend.not_first_gen=True
-                        continue
-                    acc += delta
-                    acc=tail_ereaser(acc,r'【.*?】')
-                    if "Over Max Tokens" in acc:
-                        gr.Info("最大context長を超過しています。\ncontext長圧縮方式を「シンプル」に変更してください。")
-                        acc=tail_ereaser(acc,"Over Max Tokens")
-                    yield {output_display:base+acc}
-            except Exception as e:
-                yield acc + f"\n\n[ERROR] streaming failed: {e}\n"
-            finally:
-                if replace:
-                    for item in replacelist.keys():
-                        acc=acc.replace(item,random.choice(replacelist[item]))
-                    yield {output_display:base+acc}
-                else:
-                    yield {output_display:base+acc}
-        
-        
-
-        retry_btn.click(_push_history,inputs=[output_display,undo_stack,redo_stack],outputs=[undo_stack,redo_stack]).then(
-            lambda x:gr.update(interactive=False),inputs=[output_display],outputs=[output_display]
-        ).then(
-            on_retry_stream,
-            inputs=[
-                output_display,
-                characters, title, genre,background,additional, free_instr,
-                temperature, top_k, top_p, repeat_penalty, max_new_tokens,
-                doc_state,replace_token,gscripts_state,cut_mode, koboldcpp_exe
-            ],
-            outputs=[output_display],
-        ).then(
-            lambda x:gr.update(interactive=True),inputs=[output_display],outputs=[output_display]
-        )
 
         def on_undo(current_text: str, undo_stack: List[str], redo_stack: List[str]):
             new_text, undo_stack, redo_stack = _undo(current_text, undo_stack, redo_stack)
@@ -377,24 +230,43 @@ def build_ui() -> gr.Blocks:
         undo_btn.click(on_undo, inputs=[output_display, undo_stack, redo_stack], outputs=[output_display, undo_stack, redo_stack])
         redo_btn.click(on_redo, inputs=[output_display, undo_stack, redo_stack], outputs=[output_display, undo_stack, redo_stack])
         
-        def on_download(modelname:str):
-            exist,path= backend.check_download(modelname)
-            if exist:
-                return "ダウンロード済み"
-            else:
-                check=True
-                while check:
-                    if os.path.exists(path):
-                        check=False
-                        yield "ダウンロード済み"
-                    else:
-                        yield "ダウンロード中"
-        
-        def on_start(exe: str, model: str, layers: int, base_url: str,context_length: int):
+        def progress_cb(progress):
+            def report(done, total):
+                progress(done / total, desc=f"{done / 1048576:.1f} / {total / 1048576:.1f} MiB")
+            return report
+
+        def check_release():
+            try:
+                return f"{kobold.installed()}　／　最新 {kobold.latest()[0]}"
+            except Exception as exc:
+                return f"確認失敗　{exc}"
+
+        def install_release(progress=gr.Progress()):
+            if any(proc and proc.poll() is None for proc in (backend._proc, backend.comp_proc)):
+                return kobold.installed(), "先にKoboldCppを終了してください"
+            try:
+                message = kobold.install(progress_cb(progress))
+            except Exception as exc:
+                message = f"更新失敗　{exc}"
+            return kobold.installed(), message
+
+        def on_start(exe, model, layers, base_url, context_length, progress=gr.Progress()):
             backend.config.base_url = base_url
             if not exe.strip():
-                yield {status:"koboldcpp を外部で起動済みなら exe は空でOKです。base_url だけ合わせてください。"}
-            # base_url のポートに合わせたいならここで parse してください（簡易に 5001 固定）
+                yield "外部KoboldCppを使用します。"
+                return
+            if model not in backend.models:
+                yield "モデルを選択してください"
+                return
+            try:
+                if exe.strip() in ("koboldcpp", "koboldcpp.exe") and not kobold.TARGET.exists():
+                    yield "KoboldCppを取得中"
+                    kobold.install(progress_cb(progress))
+                yield "モデルを確認中"
+                ensure_model(backend.models[model], progress_cb(progress))
+            except Exception as exc:
+                yield f"取得失敗　{exc}"
+                return
             try:
                 port=5001
                 if not base_url.endswith("5001"):
@@ -413,7 +285,11 @@ def build_ui() -> gr.Blocks:
                         yield "起動完了"
                         break
                     else:
+                        if backend._proc and backend._proc.poll() is not None:
+                            yield "KoboldCppが起動中に終了しました。ログを確認してください"
+                            return
                         yield f"{msg}\n起動中"
+                        time.sleep(0.5)
                 if time.time()>deadline:
                     yield "起動失敗"
             except Exception as e:
@@ -421,6 +297,7 @@ def build_ui() -> gr.Blocks:
 
         def on_stop():
             try:
+                backend.stop_aicompesser()
                 return backend.stop()
             except Exception as e:
                 return f"終了失敗: {e}"
@@ -457,13 +334,6 @@ def build_ui() -> gr.Blocks:
             threading.Thread(target=_shutdown_later, daemon=True).start()
 
             return "アプリを終了しました\nこの画面を閉じてください"
-        
-        def on_restart(updated: bool,currenttext: str):
-            if updated:
-                on_exit()
-                return"アプリを終了しました\nこの画面を閉じて再度起動してください"
-            else:
-                return currenttext
         
         def export_txt(text:str):
             os.makedirs("output",exist_ok=True)
@@ -563,12 +433,17 @@ def build_ui() -> gr.Blocks:
 
 
 
-        start_btn.click(on_download,inputs=[model_choice],outputs=[status]).then(on_start, inputs=[koboldcpp_exe, model_choice, layers, base_url,context_length], outputs=[status])
+        start_btn.click(on_start, inputs=[koboldcpp_exe, model_choice, layers, base_url, context_length],
+                        outputs=status, concurrency_id="runtime", concurrency_limit=1).then(
+                            kobold.installed, outputs=versions)
+        check_btn.click(check_release, outputs=versions)
+        install_btn.click(install_release, outputs=[versions, update_status],
+                          concurrency_id="runtime", concurrency_limit=1)
         stop_btn.click(on_stop, inputs=[], outputs=[status])
         model_choice.change(load_model_config,inputs=[model_choice],outputs=[layers])
-        exit_button.click(on_exit,inputs=[],outputs=[output_display])
         if not is_pyinstaller_bundle():
-            update_button.click(gic.update_enacchi,inputs=[],outputs=[git_state]).then(on_restart,inputs=[git_state,output_display],outputs=[output_display])
+            check_app_btn.click(gic.check_app, outputs=update_status, concurrency_id="git")
+            update_button.click(gic.update_enacchi, outputs=update_status, concurrency_id="git")
         extxt.click(export_txt,inputs=[output_display],outputs=[downloadfile]).then(lambda x:gr.update(visible=True),
                                                                         inputs=[file_status],outputs=[file_status]).then(lambda x:gr.update(visible=True),
                                                                                                                         inputs=[downloadfile],outputs=[downloadfile])
@@ -580,9 +455,15 @@ def build_ui() -> gr.Blocks:
                         ).then(
                             lambda x:gr.update(visible=True),inputs=[downloadfile],outputs=[downloadfile])
         imjson.click(lambda x:gr.File(value=None,visible=True),inputs=[uploadfile],outputs=[uploadfile])
-        uploadfile.upload(import_json,inputs=[uploadfile,model_choice],outputs=[output_display,
-                    title,genre,characters,background,additional,free_instr,temperature,top_k,top_p,repeat_penalty,max_new_tokens,model_choice,layers,context_length,undo_stack,redo_stack]).\
-                        then(lambda x:gr.File(value=None,visible="hidden"),inputs=[uploadfile],outputs=[uploadfile])
+        fields = dict(title=title, genre=genre, characters=characters, background=background,
+                      additional=additional, free_instr=free_instr, lore=lore)
+        params = [temperature, top_k, top_p, repeat_penalty, max_new_tokens]
+        identity = bind_library(demo, library, fields, output_display, undo_stack, redo_stack,
+                                exit_button, on_exit, uploadfile, model_choice,
+                                params + [model_choice, layers, context_length], import_json)
+        bind_editor(editor, identity, fields, backend,
+                    params + [cut_mode, koboldcpp_exe, replace_token, gscripts_state],
+                    undo_stack, redo_stack)
         downloadfile.download(lambda x:gr.update(visible="hidden"),inputs=[file_status],outputs=[file_status])
 
     demo.queue(default_concurrency_limit=1)
@@ -593,27 +474,6 @@ def cleanup():
         for file in pathlib.Path("output").iterdir():
             if file.is_file():
                 file.unlink()
-
-def ensure_koboldcpp():
-    path="./koboldcpp.exe"
-    if os.name == "nt":
-        if os.path.exists(path):
-            return "koboldcpp は既に存在します"
-        url = "https://github.com/LostRuins/koboldcpp/releases/latest/download/koboldcpp.exe"
-
-        subprocess.run(["curl", "-fLo", "koboldcpp.exe", url], check=True)
-
-        return "koboldcpp.exe をダウンロードしました"
-    else:
-        # Linux/macOS
-        if os.path.exists(path):
-            return "koboldcpp は既に存在します"
-        url = "https://github.com/LostRuins/koboldcpp/releases/latest/download/koboldcpp-linux-x64"
-
-        subprocess.run(["curl", "-fLo", "koboldcpp", url], check=True)
-        os.chmod("koboldcpp", 0o755)
-
-        return "koboldcpp をダウンロードしました"
 
 def signal_handler(signum,frame)->None:
     sys.exit(1)
@@ -626,7 +486,6 @@ def main():
     prepare_runtime_environment()
     signal.signal(signal.SIGTERM,signal_handler)
     try:
-        ensure_koboldcpp()
         demo = build_ui()
         threading.Thread(target=print_message,args=("-"*80+"\nブラウザが自動的に開かない場合は以下のURLをCtrl+クリックしてください\n"+("-"*80),)).run()
         demo.launch(inbrowser=True)

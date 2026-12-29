@@ -1,5 +1,6 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
 
 rem =========================================================
 rem  Settings
@@ -68,12 +69,17 @@ rem =========================================================
 echo [3/4] Sync repository
 if exist ".git" (
   echo - repo exists, pulling
-  "%GIT_CMD%" pull --rebase || (
+  "%GIT_CMD%" diff --quiet HEAD -- || (
+    echo ERROR: Cannot update. Check local changes with git status.
+    exit /b 1
+  )
+  "%GIT_CMD%" pull --ff-only || (
     echo ERROR: git pull failed.
     exit /b 1
   )
 ) else (
   echo - repo not exists
+  exit /b 1
 )
 
 rem =========================================================
@@ -81,19 +87,11 @@ rem  4) Download koboldcpp.exe into EasyNovelAssistantosuChitsu
 rem =========================================================
 echo [4/4] Ensure koboldcpp.exe exists
 
-set "KOBOLD_URL=https://github.com/LostRuins/koboldcpp/releases/latest/download/koboldcpp.exe"
-set "KOBOLD_EXE=koboldcpp.exe"
-
-if exist "%KOBOLD_EXE%" (
-  echo - koboldcpp.exe already exists
+where uv >nul 2>&1
+if not errorlevel 1 (
+  uv sync --locked || exit /b 1
 ) else (
-  echo - Downloading koboldcpp.exe
-  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$ProgressPreference='SilentlyContinue';" ^
-    "Invoke-WebRequest '%KOBOLD_URL%' -OutFile '%KOBOLD_EXE%'" || (
-      echo ERROR: Failed to download koboldcpp.exe
-      exit /b 1
-    )
+  ".venv\Scripts\python.exe" -m pip install -r requirements.txt || exit /b 1
 )
-
-exit /b 0
+call setup\download_koboldcpp.bat
+exit /b %errorlevel%
