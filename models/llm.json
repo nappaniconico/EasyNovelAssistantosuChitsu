@@ -97,6 +97,48 @@
             "https://huggingface.co/nappa114514/urikuru-oss/resolve/main/ver3/osu-oss_Q35_Q8_0/osu-oss__Q35_Q8_0.gguf"
         ]
     },
+    "一般向け/gemma-4-26B-A4B-it-ultra-uncensored-heretic-Q4_K_M": {
+		"max_gpu_layer": 30,
+		"context_size": 262144,
+		"urls": [
+			"https://huggingface.co/llmfan46/gemma-4-26B-A4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-26B-A4B-it-ultra-uncensored-heretic-Q4_K_M.gguf"
+		]
+	},
+	"一般向け/gemma-4-31B-it-uncensored-heretic-Q4_K_M": {
+		"max_gpu_layer": 60,
+		"context_size": 262144,
+		"urls": [
+			"https://huggingface.co/llmfan46/gemma-4-31B-it-uncensored-heretic-GGUF/resolve/main/gemma-4-31B-it-uncensored-heretic-Q4_K_M.gguf"
+		]
+	},
+    "一般向け/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M": {
+		"max_gpu_layer": 42,
+		"context_size": 131072,
+		"urls": [
+			"https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf"
+		]
+	},
+	"一般向け/Qwen3.6-27B-NEO-CODE-HERE-2T-OT-Q4_K_M": {
+		"max_gpu_layer": 64,
+		"context_size": 262144,
+		"urls": [
+			"https://huggingface.co/DavidAU/Qwen3.6-27B-Heretic-Uncensored-FINETUNE-NEO-CODE-Di-IMatrix-MAX-GGUF/resolve/main/Qwen3.6-27B-NEO-CODE-HERE-2T-OT-Q4_K_M.gguf"
+		]
+	},
+	"一般向け/Qwen3.6-35B-A3B-uncensored-heretic-Q4_K_M": {
+		"max_gpu_layer": 40,
+		"context_size": 262144,
+		"urls": [
+			"https://huggingface.co/llmfan46/Qwen3.6-35B-A3B-uncensored-heretic-GGUF/resolve/main/Qwen3.6-35B-A3B-uncensored-heretic-Q4_K_M.gguf"
+		]
+	},
+	"一般向け/Qwen3.5-9B-ultra-uncensored-heretic-v2-Q4_K_M": {
+		"max_gpu_layer": 33,
+		"context_size": 262144,
+		"urls": [
+			"https://huggingface.co/llmfan46/Qwen3.5-9B-ultra-uncensored-heretic-v2-GGUF/resolve/main/Qwen3.5-9B-ultra-uncensored-heretic-v2-Q4_K_M.gguf"
+		]
+	},
     "一般向け/Shadows-MoE-Q6": {
 		"max_gpu_layer": 33,
 		"context_size": 32768,
