@@ -16,6 +16,16 @@ class ReactTest(unittest.TestCase):
         self.client = TestClient(server.app, base_url="http://127.0.0.1",
                                  headers={"x-editor": "local"})
 
+    def test_portable_only(self):
+        self.assertEqual(self.client.get("/api/portable/check").status_code, 404)
+        with patch.object(server.portable, "available", return_value=True), patch.object(
+                server.portable, "PREFS", server.store.root / "settings-test.json"):
+            prefs = {"automatic": True, "preview": False}
+            self.assertEqual(self.client.post("/api/portable/settings", json=prefs).json(), prefs)
+            self.assertEqual(server.portable.settings(), prefs)
+            with patch.object(server.portable, "latest", return_value=None):
+                self.assertIsNone(self.client.get("/api/portable/check").json())
+
     def test_project(self):
         data = self.client.get("/api/init").json()
         p = data["project"]

@@ -17,6 +17,8 @@ function App({info}){
   const [params,setParams]=useState({temperature:.7,top_k:40,top_p:.95,repeat_penalty:1.1,max_new_tokens:512})
   const [rules,setRules]=useState(null),[replace,setReplace]=useState(false),[mode,setMode]=useState('シンプル')
   const [installed,setInstalled]=useState(info.installed),[connected,connect]=useState(false)
+  const [prefs,setPrefs]=useState(info.updates),[release,setRelease]=useState(null)
+  const [checking,setChecking]=useState(false)
   const [busy,wait]=useState(''),[message,notify]=useState(''),[closed,close]=useState(false)
   const [histories,setHistories]=useState([]),[instruction,instruct]=useState('')
   const [target,aim]=useState(null),[items,list]=useState([]),[index,choose]=useState(0)
@@ -51,20 +53,52 @@ function App({info}){
     edit({active,chapters});reset()
     if(innerWidth<=940)setLeft(false)
   }
+  async function checkUpdate(silent=false){
+    setChecking(true)
+    try{
+      const result=await api('portable/check')
+      setRelease(result)
+      if(result)notify(result.tag+' を利用できます。「接続」の本体更新を確認してください。')
+      else if(!silent)notify('利用できる新しいバージョンはありません')
+    }catch(e){if(!silent)notify(e.message)}
+    finally{setChecking(false)}
+  }
+  useEffect(()=>{
+    if(info.rolled_back)notify('更新に失敗したため旧版に戻しました。EXEの隣の更新ログを確認してください。')
+    else if(info.updates?.automatic)checkUpdate(true)
+  },[])
+  async function changePrefs(change){
+    setChecking(true)
+    const next={...prefs,...change}
+    setPrefs(next)
+    try{
+      await api('portable/settings',next)
+      if('preview' in change)setRelease(null)
+    }catch(e){setPrefs(prefs);notify(e.message)}
+    finally{setChecking(false)}
+  }
+  const updater={prefs,changePrefs,checking,checkUpdate,release}
   async function run(action){
     if(disabled)return
-    wait('処理中…');notify('')
+    const updating=action==='portable'
+    if(updating&&!confirm(release.tag+' に更新して再起動しますか？\n作品は保存されます。未採用の候補・採用履歴・生成設定は失われます。必要なら先に作品JSONを保存してください。'))return
+    wait(updating?'本体を更新中…':'処理中…');notify('')
+    let finished=false
     const timer=setInterval(async()=>{
-      try{const text=await api('progress');if(text)notify(text)}catch{}
+      try{const text=await api('progress');if(text&&!finished)notify(text)}catch{}
     },900)
     try{
       await save()
+      if(updating){
+        const result=await api('portable/install',{tag:release.tag,digest:release.digest})
+        notify(result.message);close(true);return
+      }
       const res=await api('runtime/'+action,engine)
       notify(res.message);setInstalled(res.installed)
       if(action==='start'||action==='stop')connect(action==='start')
       if(action==='exit')close(true)
     }catch(e){notify(e.message)}
-    finally{clearInterval(timer);wait('')}
+    finally{finished=true;clearInterval(timer);wait('')}
   }
   async function draft(rewrite){
     const el=editor.current
@@ -131,9 +165,9 @@ function App({info}){
           <button title="やり直す" disabled={!history.redo.length||disabled} onClick={()=>undo('redo','undo')}><Redo2/></button>
         </div>
         <div className="paper">
-          <input className="chapterName" aria-label="章タイトル" value={name} disabled={switching} onChange={e=>chapter(e.target.value,body)}/>
+          <input className="chapterName" aria-label="章タイトル" value={name} disabled={switching||busy==='本体を更新中…'} onChange={e=>chapter(e.target.value,body)}/>
           <textarea ref={editor} aria-label="本文" placeholder="ここから物語を書き始めましょう。" spellCheck={false}
-            value={body} readOnly={switching} onChange={e=>{chapter(name,e.target.value);if(history.redo.length)remember({...history,redo:[]})}}/>
+            value={body} readOnly={switching||busy==='本体を更新中…'} onChange={e=>{chapter(name,e.target.value);if(history.redo.length)remember({...history,redo:[]})}}/>
         </div>
         <div className="composer">
           {(items.length>0||busy==='生成中…')&&<section className="draft">
@@ -156,7 +190,7 @@ function App({info}){
       </article>
       {right&&<aside className="tools">
         <nav>{tabs.map(([value,Icon])=><button title={value} className={tab===value?'selected':''} key={value} onClick={()=>select(value)}><Icon/>{value==='KoboldCpp'?'接続':value}</button>)}</nav>
-        <fieldset disabled={disabled}><Tools {...{tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,rules,setRules,replace,setReplace,notify,histories,loadBook}}/></fieldset>
+        <fieldset disabled={disabled}><Tools {...{tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,updater,rules,setRules,replace,setReplace,notify,histories,loadBook}}/></fieldset>
       </aside>}
     </main>
     {(message||busy)&&<div role="status">{message||busy}{!busy&&<button aria-label="閉じる" onClick={()=>notify('')}><X/></button>}</div>}

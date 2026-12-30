@@ -15,7 +15,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import KoboldCppBackend, KoboldCppConfig
 import git_controll
-from maintenance import kobold
+from maintenance import kobold, portable
+import os
 from maintenance.downloads import ensure_model
 from novel.projects import Projects, blank
 from novel.writing import Target, generate
@@ -125,7 +126,60 @@ def init():
     project = store.read(titles[0][1]) if titles else store.save(blank())
     return dict(project=project, titles=titles or store.titles(), models=runtime.models,
                 version=startup_version, installed=kobold.installed(), blank=blank(),
-                portable=getattr(sys, "frozen", False))
+                portable=getattr(sys, "frozen", False),
+                updates=portable.settings() if portable.available() else None,
+                rolled_back=os.environ.get("OSU_ROLLBACK") == "1")
+
+
+class UpdateSettings(BaseModel):
+    automatic: bool
+    preview: bool
+
+
+class UpdateRequest(BaseModel):
+    tag: str
+    digest: str
+
+
+def require_portable():
+    if not portable.available():
+        raise HTTPException(404, "Windows ポータブル版専用です")
+
+
+@app.post("/api/portable/settings")
+def update_settings(prefs: UpdateSettings):
+    require_portable()
+    portable.write_json(portable.PREFS, prefs.model_dump())
+    return prefs
+
+
+@app.get("/api/portable/check")
+def check_portable():
+    require_portable()
+    try:
+        return portable.latest()
+    except Exception as exc:
+        raise HTTPException(502, f"更新を確認できません　{exc}") from exc
+
+
+@app.post("/api/portable/install")
+def update_portable(data: UpdateRequest):
+    global progress
+    require_portable()
+    if not busy.acquire(blocking=False):
+        raise HTTPException(409, "処理が終わってから操作してください")
+    try:
+        progress = "更新を確認中…"
+        if any(p and p.poll() is None for p in (runtime._proc, runtime.comp_proc)):
+            raise ValueError("更新の前にKoboldCppを停止してください")
+        portable.prepare(data.tag, data.digest, report)
+        app.state.server.should_exit = True
+        return {"message": "更新後に自動で再起動します。このタブを閉じてください。"}
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+    finally:
+        progress = ""
+        busy.release()
 
 
 @app.get("/api/projects/{key}")
@@ -218,7 +272,7 @@ def command(action: Literal["start", "stop", "check", "install", "git", "update"
         raise HTTPException(409, "処理が終わってから操作してください")
     try:
         if action in ("update", "git") and getattr(sys, "frozen", False):
-            raise ValueError("ポータブル版は配布ファイルを入れ替えて更新してください")
+            raise ValueError("ポータブル版の「本体の更新を確認」を使用してください")
         if action == "start":
             message = start(engine)
         elif action == "stop":

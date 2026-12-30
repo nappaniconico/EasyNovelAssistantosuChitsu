@@ -9,7 +9,7 @@
 [Releases](https://github.com/nappaniconico/EasyNovelAssistantosuChitsu/releases) で利用する版のファイル名を確認します。配布がない場合はソース版を選びます。
 
 - Windows x64 用の ZIP を「すべて展開」し、展開先で `osuChitsu.exe` を起動します。Python・Git・Node.js の導入は不要です。初回に設定ファイルが作られます。モデルと KoboldCpp は別途取得します。
-- ダウンロードの確認には同時配布の SHA256SUMS.txt を使えます。PowerShell で `Get-FileHash -Algorithm SHA256 .\osuChitsu-v0.1.0-windows-x64.zip` を実行し、表示された値と比較します。バージョンに合わせてファイル名を変更してください。
+- ダウンロードの確認には同時配布の SHA256SUMS.txt を使えます。PowerShell で `Get-FileHash -Algorithm SHA256 .\osuChitsu-v0.1.1-windows-x64.zip` を実行し、表示された値と比較します。バージョンに合わせてファイル名を変更してください。
 
 ## ワンステップ導入（Windows x64）
 
@@ -50,7 +50,10 @@ python -m venv .venv
 ## 更新
 
 - Git 版は先に作品を保存し、「KoboldCpp」→「更新を確認」→「本体を更新」を使います。成功後は保存して終了し、再起動します。導入用 BAT を再実行する場合は先にアプリを終了します。
-- EXE 版は終了後に配布ページから新版を入手します。新しいフォルダで試す場合は下の移行手順を使います。
+- Windows ポータブル版 v0.1.1 以降は「接続」→「本体の更新を確認」で公式 GitHub Releases を確認できます。「起動時にGitHubで更新を確認」と「プレリリースも含める」は個別に選択できます。どちらも初期状態はオフです。更新確認では作品の内容は送信しません。
+- 変更内容を確認し、必要な候補を退避して作品JSONを書き出し、KoboldCpp を停止します。他の画面や同じフォルダのアプリを閉じてから「更新して再起動」を選択します。作品保存と ZIP の SHA-256 照合後、EXE を入れ替えます。旧版は osuChitsu.exe.bak に残ります。更新には Windows PowerShell を使います。
+- 新しいモデル定義を追加し、前回の同梱内容と一致する定義だけを更新します。自分で編集した定義、GGUF、辞書、作品は保持します。ガイド類を更新する場合は配布 ZIP を展開してください。
+- v0.1.0 からの初回更新や手動更新では、アプリ終了後に配布 ZIP を別のフォルダに展開し、既存の EXE を退避してから新しい EXE をコピーします。
 - 同梱 KoboldCpp は本体とは別更新です。AIを停止してから「最新版を確認」→「同梱版を更新」。既存の実行ファイルは更新時に koboldcpp.exe.bak に退避されます。
 
 ## 移行

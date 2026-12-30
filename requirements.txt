@@ -22,6 +22,8 @@ idna==3.11
     # via
     #   anyio
     #   requests
+packaging==25.0
+    # via easynovelassistant-osuchitsu
 pydantic==2.12.5
     # via fastapi
 pydantic-core==2.41.5
