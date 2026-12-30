@@ -89,7 +89,7 @@ echo [4/4] Ensure koboldcpp.exe exists
 
 where uv >nul 2>&1
 if not errorlevel 1 (
-  uv sync --locked || exit /b 1
+  uv sync --locked --no-dev || exit /b 1
 ) else (
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt || exit /b 1
 )

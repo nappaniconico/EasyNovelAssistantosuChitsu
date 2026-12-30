@@ -26,9 +26,9 @@ class InstallerTest(unittest.TestCase):
             (source / "pyproject.toml").write_text(
                 '[project]\nname="fixture"\nversion="0.1.0"\nrequires-python=">=3.11"\n')
             subprocess.run(["uv", "lock"], cwd=source, env=env, check=True, capture_output=True)
-            (source / "react_main.py").touch()
+            (source / "main.py").touch()
             (source / "frontend/public/app.js").touch()
-            (source / "launch_react.bat").write_text("@echo ready>started.txt\n")
+            (source / "launch.bat").write_text("@echo ready>started.txt\n")
             git("add", ".")
             git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture")
             script = Path(__file__).resolve().parents[1] / "onestep-install.bat"
@@ -60,7 +60,7 @@ class InstallerTest(unittest.TestCase):
             subprocess.run(["git", "switch", "-c", "other"], cwd=repo, check=True, capture_output=True)
             run(success=False)
             subprocess.run(["git", "switch", "main"], cwd=repo, check=True, capture_output=True)
-            (repo / "react_main.py").write_text("# local")
+            (repo / "main.py").write_text("# local")
             run(success=False)
-            self.assertEqual((repo / "react_main.py").read_text(), "# local")
+            self.assertEqual((repo / "main.py").read_text(), "# local")
             self.assertEqual(work.read_text(), "{}")

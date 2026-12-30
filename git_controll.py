@@ -19,7 +19,7 @@ def git(*args):
 
 def version():
     if getattr(sys, "frozen", False):
-        return "ポータブル版"
+        return "ポータブル版 " + (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf8").strip()
     with open("pyproject.toml", "rb") as file:
         number = tomllib.load(file)["project"]["version"]
     try:
@@ -53,7 +53,7 @@ def update_enacchi():
         return f"本体更新失敗　{exc}"
 
     uv = shutil.which("uv")
-    command = [uv, "sync", "--locked"] if uv else [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"]
+    command = [uv, "sync", "--locked", "--no-dev"] if uv else [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"]
     try:
         subprocess.run(command, check=True, timeout=600)
     except (OSError, subprocess.SubprocessError) as exc:
