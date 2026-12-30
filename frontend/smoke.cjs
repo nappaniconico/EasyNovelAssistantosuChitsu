@@ -4,7 +4,8 @@ const assert=require('node:assert/strict')
 const readline=require('node:readline')
 
 async function main(){
-  const server=spawn('.venv/Scripts/python.exe',['-u','tests/react_fixture.py'],{cwd:'..',stdio:['ignore','pipe','inherit']})
+  const python=process.platform==='win32'?'.venv/Scripts/python.exe':process.env.PYTHON||'.venv-linux/bin/python'
+  const server=spawn(python,['-u','tests/react_fixture.py'],{cwd:'..',stdio:['ignore','pipe','inherit']})
   let browser
   try{
     const url=await new Promise((resolve,reject)=>{
@@ -12,7 +13,7 @@ async function main(){
       server.once('exit',code=>reject(Error('Server stopped '+code)))
       readline.createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('URL '))resolve(line.slice(4))})
     })
-    browser=await chromium.launch({channel:'chrome',headless:true})
+    browser=await chromium.launch({channel:process.platform==='win32'?'chrome':undefined,headless:true})
     const page=await browser.newPage({viewport:{width:1380,height:850}})
     page.setDefaultTimeout(8000)
     const errors=[]

@@ -1,4 +1,6 @@
 import tempfile
+import os
+import sys
 import unittest
 from unittest.mock import Mock
 from pathlib import Path
@@ -49,6 +51,20 @@ class TestWriting(unittest.TestCase):
         self.assertIn("村：秘境", header)
         self.assertNotIn("不要", header)
         self.assertNotIn("未入力", header)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX sessions")
+    def test_linux_processes(self):
+        from backend import _launch_server
+        backend = object.__new__(KoboldCppBackend)
+        for attr, stop in [("_proc", backend.stop), ("comp_proc", backend.stop_aicompesser)]:
+            proc = _launch_server([sys.executable, "-c", "import time; time.sleep(30)"])
+            setattr(backend, attr, proc)
+            try:
+                self.assertEqual(os.getpgid(proc.pid), proc.pid)
+            finally:
+                stop()
+            self.assertIsNotNone(proc.poll())
+            self.assertIsNone(getattr(backend, attr))
 
     def test_stream(self):
         backend = object.__new__(KoboldCppBackend)

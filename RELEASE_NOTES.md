@@ -1,12 +1,16 @@
-# osuChitsu v0.1.1 — Windows x64
+# osuChitsu v0.2.0 — Windows / Linux x64
 
-## ダウンロードと起動
+## Linux 版を追加しました
 
-Assets の **osuChitsu-v0.1.1-windows-x64.zip** をダウンロードし、右クリックから「すべて展開」を選びます。書き込み可能な新しいフォルダに展開し、**osuChitsu.exe** を起動してください。Python・Git・Node.js は不要です。Source code は開発用です。
+Ubuntu 24.04（WSL2）で動作確認しました。**osuChitsu-v0.2.0-linux-x64.tar.gz** を展開し、フォルダ内で `./osuChitsu` を実行します。ブラウザを自分で開く場合は `./osuChitsu --no-browser` を使います。AI起動時に Linux 用 KoboldCpp を取得します。Windows と同じ作品JSONを利用できます。
+
+## Windows のダウンロードと起動
+
+Assets の **osuChitsu-v0.2.0-windows-x64.zip** をダウンロードし、右クリックから「すべて展開」を選びます。書き込み可能な新しいフォルダに展開し、**osuChitsu.exe** を起動してください。Python・Git・Node.js は不要です。Source code は開発用です。
 
 本文の編集と保存はそのまま使えます。ローカルAIの初回起動時は KoboldCpp と選択モデルをダウンロードします。ネット接続と数GB以上の空き容量をご用意ください。SHA256SUMS.txt は ZIP の照合用です。
 
-## ポータブル版の本体更新
+## Windows ポータブル版の本体更新
 
 - 「接続」→「本体の更新を確認」で新しい版のリリースノートを確認し、「更新して再起動」で適用できます。
 - 起動時の更新確認とプレリリースの受け取りは任意です。自動でインストールされることはありません。

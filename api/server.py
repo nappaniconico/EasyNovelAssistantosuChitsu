@@ -61,9 +61,15 @@ class Engine(BaseModel):
         exe = self.exe.strip() or "koboldcpp"
         if exe in ("koboldcpp", "koboldcpp.exe"):
             exe = str(kobold.TARGET.resolve())
-        elif (not Path(exe).is_file() or not Path(exe).name.lower().startswith("koboldcpp")
-              or Path(exe).suffix.lower() != ".exe"):
-            raise ValueError("KoboldCppの実行ファイルを指定してください")
+        else:
+            path = Path(exe).expanduser()
+            if not path.is_file() or not path.name.lower().startswith("koboldcpp"):
+                raise ValueError("KoboldCppの実行ファイルを指定してください")
+            if os.name == "nt" and path.suffix.lower() != ".exe":
+                raise ValueError("Windows用のKoboldCppを指定してください")
+            exe = str(path.resolve())
+        if self.exe.strip() and os.name != "nt" and Path(exe).exists() and not os.access(exe, os.X_OK):
+            raise ValueError(f"実行権限がありません。chmod +x で実行可能にしてください　{exe}")
         runtime.config.kobold_path = exe
         runtime.config.base_url = self.url.rstrip("/")
         return exe, parsed.port or 5001
@@ -127,6 +133,7 @@ def init():
     return dict(project=project, titles=titles or store.titles(), models=runtime.models,
                 version=startup_version, installed=kobold.installed(), blank=blank(),
                 portable=getattr(sys, "frozen", False),
+                linux=sys.platform.startswith("linux"),
                 updates=portable.settings() if portable.available() else None,
                 rolled_back=os.environ.get("OSU_ROLLBACK") == "1")
 
@@ -236,6 +243,8 @@ def start(engine):
     global progress
     exe, port = engine.configure()
     if engine.exe.strip():
+        if runtime.config.base_url not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+            raise ValueError("ローカル起動には http://127.0.0.1:5001 などを指定してください。外部接続は実行ファイル欄を空にします")
         if engine.model not in runtime.models:
             raise ValueError("モデルを選択してください")
         if runtime._proc and runtime._proc.poll() is None:

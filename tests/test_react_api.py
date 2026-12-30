@@ -1,4 +1,6 @@
+import os
 import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -43,6 +45,18 @@ class ReactTest(unittest.TestCase):
         converted = self.client.post("/api/script/export", json=rules).json()
         self.assertNotEqual(converted, rules)
         self.assertEqual(self.client.post("/api/script/import", json=converted).json(), rules)
+
+    @unittest.skipUnless(os.name == "posix", "Linux executable permissions")
+    def test_unix_engine(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "koboldcpp-linux-x64"
+            exe.touch(0o600)
+            engine = server.Engine(exe=str(exe))
+            with self.assertRaisesRegex(ValueError, "実行権限"):
+                engine.configure()
+            exe.chmod(0o755)
+            with patch.object(server.runtime, "config"):
+                self.assertEqual(engine.configure(), (str(exe), 5001))
 
     def test_external(self):
         with patch.object(server, "ensure_model") as download, patch("requests.get") as get:
