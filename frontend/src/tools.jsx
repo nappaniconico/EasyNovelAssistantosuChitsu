@@ -171,6 +171,7 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
     <h3>バージョン管理</h3><p>同梱版　{installed}</p>
     <div className="row"><button onClick={()=>run('check')}>最新版を確認</button><button onClick={()=>run('install')}>同梱版を更新</button></div>
     <p>本体　{info.version}</p>
+    {info.linux&&info.portable&&<p>Linux版の本体更新は配布用tar.gzを展開し、終了後に実行ファイルを入れ替えてください。</p>}
     {info.portable&&updater.prefs&&<PortableUpdates updater={updater} run={run}/>}
     {!info.portable&&<div className="row"><button onClick={()=>run('git')}>更新を確認</button><button onClick={()=>run('update')}>本体を更新</button></div>}
   </>

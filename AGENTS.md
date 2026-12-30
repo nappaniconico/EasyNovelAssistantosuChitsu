@@ -4,7 +4,7 @@
 
 - 依頼が説明・導入・不具合調査・開発のどれかを見分ける。説明だけならインストールや更新は行わない。質問者の言語で、実際の画面のボタン名と次に確認する表示を伝える。
 - [README](README.md) と必要なガイドを参照する。手元の版と公開版で内容が異なる場合は、手元の起動ファイル、画面、コードを優先する。配布物の存在を確認せず EXE の入手を約束しない。
-- Windows の既存フォルダ、実行中のアプリ、起動方法を確認する。現行版は osuChitsu.exe または launch.bat。launch_react.bat は互換用。旧 Gradio 版は legacy-gradio ブランチに保管。同じ作品を同時編集しない。
+- OS、既存フォルダ、実行中のアプリ、起動方法を確認する。Windows は osuChitsu.exe または launch.bat、Linux x86_64 は ./osuChitsu または bash launch.sh。Linux のソース版は .venv-linux を使い、Windows の .venv と分ける。launch_react.bat は互換用。旧 Gradio 版は legacy-gradio ブランチに保管。同じ作品を同時編集しない。
 
 ## 導入と動作確認
 

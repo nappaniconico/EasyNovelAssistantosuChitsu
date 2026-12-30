@@ -1,5 +1,7 @@
-"""Smoke test the packaged EXE without using the user's projects or model server."""
+"""Smoke test the packaged executable without using the user's projects or model server."""
 import hashlib
+import tarfile
+import signal
 import queue
 import re
 import subprocess
@@ -9,13 +11,13 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import requests
-from release import NAME, OUT, VERSION
+from release import ARCHIVE, EXE, LINUX, NAME, OUT, VERSION
 
 
 def launch(exe, expected=None):
     process = subprocess.Popen([str(exe), "--no-browser"], cwd=exe.parent,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               creationflags=subprocess.CREATE_NO_WINDOW)
+                               start_new_session=LINUX, creationflags=0 if LINUX else subprocess.CREATE_NO_WINDOW)
     lines = queue.Queue()
 
     def read():
@@ -57,19 +59,27 @@ def launch(exe, expected=None):
         return project
     finally:
         if process.poll() is None:
-            subprocess.run(["taskkill", "/pid", str(process.pid), "/t", "/f"], check=False)
+            if LINUX:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+            else:
+                subprocess.run(["taskkill", "/pid", str(process.pid), "/t", "/f"], check=False)
         process.stdout.close()
 
 
 if __name__ == "__main__":
-    archive = OUT / (NAME + ".zip")
-    assert hashlib.sha256(archive.read_bytes()).hexdigest() == (OUT / "SHA256SUMS.txt").read_text().split()[0]
+    archive = ARCHIVE
+    assert f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}" in (OUT / "SHA256SUMS.txt").read_text().splitlines()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "配布版 test"
-        with ZipFile(archive) as bundle:
-            assert bundle.testzip() is None
-            bundle.extractall(folder)
-        exe = folder / NAME / "osuChitsu.exe"
+        if LINUX:
+            with tarfile.open(archive) as bundle:
+                bundle.extractall(folder, filter="data")
+        else:
+            with ZipFile(archive) as bundle:
+                assert bundle.testzip() is None
+                bundle.extractall(folder)
+        exe = folder / NAME / EXE
         saved = launch(exe)
         launch(exe, saved)
         print("Release smoke test passed")

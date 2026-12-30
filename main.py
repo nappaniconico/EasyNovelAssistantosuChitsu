@@ -22,7 +22,7 @@ def main():
     ready = os.environ.pop("OSU_READY", None) if portable.available() else None
     if ready and (bundled / "VERSION").read_text().strip() != os.environ["OSU_VERSION"]:
         raise RuntimeError("更新対象のバージョンが一致しません")
-    if portable.available():
+    if getattr(sys, "frozen", False):
         portable.refresh_catalog(bundled, folder)
     from api.server import app
 

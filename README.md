@@ -1,6 +1,6 @@
 # osuChitsu
 
-Windows 10 / 11 で動く小説執筆アプリです。ブラウザで章や登場人物を管理し、KoboldCpp を使って続きや書き直しの候補を作れます。**本文の編集と保存は、AIを起動する前から使えます。**
+Windows 10 / 11 と Linux x86_64（Ubuntu 24.04 で検証）で動く小説執筆アプリです。ブラウザで章や登場人物を管理し、KoboldCpp を使って続きや書き直しの候補を作れます。**本文の編集と保存は、AIを起動する前から使えます。**
 
 Easy Novel Assistant に着想を得て独立開発しました。現行版は React + FastAPI に統一しました。以前の画面は [legacy-gradio](https://github.com/nappaniconico/EasyNovelAssistantosuChitsu/tree/legacy-gradio) に保管しています。
 
@@ -10,13 +10,24 @@ Easy Novel Assistant に着想を得て独立開発しました。現行版は R
 | --- | --- |
 | Python を入れずに使いたい | [配布ページ](https://github.com/nappaniconico/EasyNovelAssistantosuChitsu/releases) から Windows x64 用 ZIP を取得し、展開して `osuChitsu.exe` を起動 |
 | Windows x64 で初めて導入する、Git で更新したい | 下のワンステップ導入 |
-| 手元にソース版がある | 同じフォルダの `launch.bat` を起動。再インストールは不要 |
+| Linux x86_64 で使いたい | 配布用の linux-x64.tar.gz またはソース版の bash launch.sh |
+| Windows で手元にソース版がある | 同じフォルダの `launch.bat` を起動。再インストールは不要 |
 
-## ポータブル版（おすすめ）
+## Linux 版
+
+[Releases](https://github.com/nappaniconico/EasyNovelAssistantosuChitsu/releases) の linux-x64.tar.gz をホームディレクトリなどに展開し、展開先で次を実行します。
+
+```bash
+./osuChitsu
+```
+
+ソース版は uv または Python 3.11 以上と venv を用意し、リポジトリのルートで `bash launch.sh` を実行します。WSL2 などでは `--no-browser` を付け、端末の URL を開いてください。[詳しい手順](doc/installation.md)
+
+## Windows ポータブル版（おすすめ）
 
 Releases の Assets でファイル名が `-windows-x64.zip` で終わるものを選び、「すべて展開」します。展開先の `osuChitsu.exe` をダブルクリックします。初回は書き込み可能な新しいフォルダを使い、旧版からは [移行手順](doc/installation.md) を確認してください。ZIP 内から直接起動しないでください。
 
-## ワンステップ導入
+## Windows ワンステップ導入
 
 1. [onestep-install.bat を開く](https://github.com/nappaniconico/EasyNovelAssistantosuChitsu/blob/main/onestep-install.bat)。GitHub の「Download raw file」で保存します。
 2. 書き込み可能な専用フォルダ（例 `C:\Users\自分の名前\osuChitsu`）に **このファイルだけ** を置き、ダブルクリックします。既存のアプリ本体の中には置きません。
@@ -24,7 +35,7 @@ Releases の Assets でファイル名が `-windows-x64.zip` で終わるもの�
 
 初回はインターネット接続が必要です。KoboldCpp とモデルの取得は初めてローカルAIを起動したときです。モデルにより数GB以上の空き容量が必要です。通常の利用に Node.js は不要です。
 
-## ポータブル版の更新
+## Windows ポータブル版の更新
 
 v0.1.1 以降は「接続」→「本体の更新を確認」でリリース内容を確認し、更新して再起動できます。v0.1.0 からは初回のみ [手動更新](doc/installation.md) が必要です。
 

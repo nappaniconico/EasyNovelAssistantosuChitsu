@@ -61,6 +61,8 @@ class MaintenanceTest(unittest.TestCase):
             kobold.install()
             self.assertEqual(kobold.installed(), "v2")
             self.assertEqual(self.path.read_bytes(), data)
+            if kobold.os.name == "posix":
+                self.assertTrue(self.path.stat().st_mode & 0o100)
             self.assertEqual(self.path.with_suffix(".gguf.bak").read_bytes(), b"old")
             kobold.install()
             get.assert_called_once()
