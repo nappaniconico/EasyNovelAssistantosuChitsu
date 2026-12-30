@@ -68,7 +68,11 @@ rem =========================================================
 echo [3/7] Sync repository
 if exist "%REPO_DIR%\.git" (
   echo - repo exists, pulling
-  "%GIT_CMD%" -C "%REPO_DIR%" pull --rebase || (
+  "%GIT_CMD%" -C "%REPO_DIR%" diff --quiet HEAD -- || (
+    echo ERROR: Cannot update. Check local changes with git status.
+    exit /b 1
+  )
+  "%GIT_CMD%" -C "%REPO_DIR%" pull --ff-only || (
     echo ERROR: git pull failed.
     exit /b 1
   )
@@ -134,7 +138,7 @@ rem  6) Run uv sync
 rem =========================================================
 echo [6/7] Running uv sync
 pushd "%REPO_DIR%"
-uv sync || (
+uv sync --locked || (
   popd
   echo ERROR: uv sync failed.
   exit /b 1
@@ -142,26 +146,16 @@ uv sync || (
 popd
 
 echo.
-echo === Done! ===
 
 rem =========================================================
 rem  7) Download koboldcpp.exe into EasyNovelAssistantosuChitsu
 rem =========================================================
 echo [7/7] Ensure koboldcpp.exe exists
 
-set "KOBOLD_URL=https://github.com/LostRuins/koboldcpp/releases/latest/download/koboldcpp.exe"
-set "KOBOLD_EXE=%REPO_DIR%\koboldcpp.exe"
-
-if exist "%KOBOLD_EXE%" (
-  echo - koboldcpp.exe already exists
-) else (
-  echo - Downloading koboldcpp.exe
-  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$ProgressPreference='SilentlyContinue';" ^
-    "Invoke-WebRequest '%KOBOLD_URL%' -OutFile '%KOBOLD_EXE%'" || (
-      echo ERROR: Failed to download koboldcpp.exe
-      exit /b 1
-    )
+pushd "%REPO_DIR%" || exit /b 1
+if not exist koboldcpp.exe (
+  call setup\download_koboldcpp.bat || (popd & exit /b 1)
 )
-
+popd
+echo === Done! ===
 exit /b 0

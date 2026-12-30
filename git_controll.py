@@ -1,66 +1,61 @@
+"""Version and fast-forward updates for source installations."""
+import os
+from pathlib import Path
 import shutil
 import subprocess
-import os
+import sys
+import tomllib
 
-GITPATH="temp_git/PortableGit/cmd/git.exe"
 
-def is_git_available():
-    # 1. PATH上にgitがあるか確認
-    if shutil.which("git") is None:
-        return False
+def git(*args):
+    exe = shutil.which("git") or "temp_git/PortableGit/cmd/git.exe"
+    result = subprocess.run([exe, *args], capture_output=True, timeout=120,
+                            env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+                            encoding="utf8", errors="replace")
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "Gitの実行に失敗しました")
+    return result.stdout.strip()
 
-    # 2. 実際に実行できるか確認
+
+def version():
+    if getattr(sys, "frozen", False):
+        return "ポータブル版"
+    with open("pyproject.toml", "rb") as file:
+        number = tomllib.load(file)["project"]["version"]
     try:
-        result = subprocess.run(
-            ["git", "--version"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=3
-        )
-        return result.returncode == 0
-    except Exception:
-        return False
+        return f"{number} · {git('branch', '--show-current')} · {git('rev-parse', '--short', 'HEAD')}"
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return number
 
-def check_portable_git():  
-    if os.path.exists(GITPATH):
-        try:
-            result = subprocess.run(
-                [GITPATH, "--version"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=3
-            )
-            return result.returncode == 0
-        except Exception:
-            return False
-    else:
-        return False
+
+def check_app():
+    try:
+        if not Path(".git").exists():
+            return "Git管理外のため配布ページで確認してください"
+        git("fetch", "--quiet")
+        ahead, behind = git("rev-list", "--left-right", "--count", "HEAD...@{upstream}").split()
+        return f"追跡先 {git('rev-parse', '--short', '@{upstream}')}　未取得 {behind} 件・ローカルのみ {ahead} 件"
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        return f"確認失敗　{exc}"
 
 
 def update_enacchi():
-    if not os.path.exists(".git"):
-        return False
-    if is_git_available():
-        result=subprocess.run(
-            ["git", "pull"],
-            cwd=".",  # リポジトリのあるフォルダ
-            capture_output=True,
-            text=True
-        )
-    elif check_portable_git():
-        result=subprocess.run(
-            [GITPATH, "pull"],
-            cwd=".",  # リポジトリのあるフォルダ
-            capture_output=True,
-            text=True
-        )
-    else:
-        return False
-    if shutil.which("uv") is not None:
-        subprocess.run(
-            ["uv", "sync"],
-            cwd=".",  # リポジトリのあるフォルダ
-            capture_output=True,
-            text=True
-        )
-    return result.returncode ==0
+    try:
+        if not Path(".git").exists():
+            return "Git管理外のため、配布版を手動で更新してください"
+        if git("status", "--porcelain", "--untracked-files=no"):
+            return "未コミットの変更があります。変更を保存してから更新してください"
+        before = git("rev-parse", "HEAD")
+        git("pull", "--ff-only")
+        if before == git("rev-parse", "HEAD"):
+            return "本体に更新はありません"
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        return f"本体更新失敗　{exc}"
+
+    uv = shutil.which("uv")
+    command = [uv, "sync", "--locked"] if uv else [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"]
+    try:
+        subprocess.run(command, check=True, timeout=600)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"本体は更新済み。依存関係の同期に失敗しました。再実行してください　{exc}"
+    return f"本体を {version()} に更新しました。作品を保存し、再起動してください"

@@ -7,7 +7,8 @@ import os
 import threading
 import signal
 import requests
-import glob
+from pathlib import Path
+from maintenance.downloads import ensure_model, model_path as gguf_path
 import socket
 from cipher import SimpleStringCipher
 from chat_template import Chat_templates
@@ -37,43 +38,21 @@ class KoboldCppBackend:
         self.comp_proc: Optional[subprocess.Popen] = None
         self.not_first_gen=False
         self.ssc=SimpleStringCipher("my-password")
-        if os.path.exists("models/llm.json"):
-            with open("models/llm.json",mode="r",encoding="utf-8")as f:
-                self.models=json.load(f)
-                #self.model_list=json.dumps([f'"{item["urls"][0].split("/")[-1:]} : {item["urls"][0]}"' for item in self.models.values()])
-            modelfiles=glob.glob("models/*.gguf")
-            for key in self.models.keys():
-                if "オリジナル" in key:
-                    self.models.pop(key)
-            for item in modelfiles:
-                new_modelname=os.path.basename(item)
-                if new_modelname not in [item["urls"][0].split("/")[-1] for item in self.models.values()]:
-                    self.models[f"オリジナル/{new_modelname.replace('.gguf','')}"]={"max_gpu_layer":0,"context_size": 4096,"urls":[new_modelname]}
-                    #self.model_list=json.dumps([f'"{item["urls"][0].split("/")[-1:]} : {item["urls"][0]}"' for item in self.models.values()]+[])
-        else:
-            self.models=None
+        self.models = {}
+        catalog = Path("models/llm.json")
+        if catalog.exists():
+            data = json.loads(catalog.read_text(encoding="utf8"))
+            self.models = {k: v for k, v in data.items() if not k.startswith("オリジナル/")}
+        known = {gguf_path(v["urls"][0]) for v in self.models.values()}
+        for path in Path("models").glob("*.gguf"):
+            if path not in known:
+                self.models[f"オリジナル/{path.stem}"] = dict(
+                    max_gpu_layer=0, context_size=4096, urls=[path.name])
 
         if os.path.exists("gscript.json"):
             self.gscript=self.ssc.load_encrypt_json("gscript.json")
         else:
             self.gscript={}
-
-    def check_download(self,modelname):
-        path=f"models/{os.path.basename(self.models[modelname]['urls'][0])}"
-        def downloading(path:str,download_path:str):
-            with requests.get(path,stream=True) as r:
-                    r.raise_for_status()
-                    with open(download_path.replace(".gguf",".part"),"wb") as f:
-                        for chunk in r.iter_content(chunk_size=1024*1024):
-                            if chunk:
-                                f.write(chunk)
-                    os.replace(download_path.replace(".gguf",".part"),download_path.replace(".part",".gguf"))
-        if os.path.exists(path):
-            return True,path
-        else:
-            threading.Thread(target=downloading,args=(self.models[modelname]['urls'][0],path,),daemon=True).start()
-            return False,path
-    
 
     # ---- HTTP helpers ----
     def _post_json(self, path: str, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -154,9 +133,7 @@ class KoboldCppBackend:
 
     def generate_polled_stream(self, prompt: str, params: Dict, header: str="", current_text: str="",cut_mode: str="シンプル",exepath: str="koboldcpp",max_tokens: int=1024) -> Iterator[str]:
         """
-        1) 別スレッドで /api/v1/generate を投げて生成開始（ブロッキング回避）
-        2) 生成中に /api/extra/generate/check をポーリングして増分を yield
-        3) 生成スレッド終了でループ終了（リトライが詰まらない）
+        途中経過は全文スナップショット。最後は生成リクエストの応答で確定する。
         """
         modelname=self._get_none("/api/v1/model")["result"]
         print(modelname)
@@ -169,7 +146,7 @@ class KoboldCppBackend:
 
         
         if self.check_over_tokens(formated)+max_tokens>0:
-            yield "Over Max Tokens"
+            raise ValueError("設定がコンテキスト長を超えています")
 
         payload = {
             "prompt": formated,
@@ -180,7 +157,7 @@ class KoboldCppBackend:
             "max_length": int(params.get("max_new_tokens", 400)),
         }
 
-        done = {"flag": False}
+        done = threading.Event()
         final = {"text": "", "err": None}
 
         def _run_generate():
@@ -190,63 +167,28 @@ class KoboldCppBackend:
             except Exception as e:
                 final["err"] = e
             finally:
-                done["flag"] = True
+                done.set()
 
         t = threading.Thread(target=_run_generate, daemon=True)
         t.start()
 
-        emitted = ""
-        idle_count = 0
-
-        while not done["flag"]:
+        previous = None
+        while not done.wait(0.1):
             try:
-                chk = self._post_json("/api/extra/generate/check", {})
-                cur = ""
-                # よくある形式: {"results":[{"text":"..."}]}
-                if isinstance(chk, dict) and "results" in chk and chk["results"]:
-                    cur = str(chk["results"][0].get("text", "") or "")
-                elif isinstance(chk, dict) and "text" in chk:
-                    cur = str(chk["text"] or "")
-
-                if cur.startswith(emitted):
-                    delta = cur[len(emitted):]
-                else:
-                    delta = cur  # 形式が変わった/巻き戻った場合は全体出し
-
-                if delta:
-                    emitted = cur
-                    idle_count = 0
-                    yield delta
-                else:
-                    idle_count += 1
-
-                # check が機能してない環境で永久待ちにならない保険
-                if idle_count > 200:  # 0.25秒 * 200 = 約50秒 無変化
-                    break
-
-            except Exception:
-                # check が無い / 404 / 一時エラーでも、生成スレッドが終われば抜ける
-                pass
-
-            time.sleep(0.02)
-
-        # スレッド完了待ち（短く）
-        t.join(timeout=0.5)
+                snapshot = self._extract_text_from_generate_resp(
+                    self._post_json("/api/extra/generate/check", {})
+                )
+            except (requests.RequestException, ValueError, KeyError, TypeError):
+                # Servers without polling still return the final generation response.
+                done.wait()
+                break
+            if snapshot and snapshot != previous and not done.is_set():
+                previous = snapshot
+                yield snapshot
 
         if final["err"] is not None:
-            raise RuntimeError(str(final["err"]))
-
-        #最後に取りこぼしがあれば吐く
-        if final["text"].startswith(emitted):
-            tail = final["text"][len(emitted):]
-            if tail:
-                yield tail
-        else:
-            # 念のため全出し
-            if final["text"]:
-                yield final["text"]
-
-        
+            raise RuntimeError(str(final["err"])) from final["err"]
+        yield final["text"]
 
     def abort(self) -> None:
         """
@@ -271,7 +213,7 @@ class KoboldCppBackend:
 
         cmd = [
             koboldcpp_exe,
-            "--model", f"models/{self.models[model_path]['urls'][0].split('/')[-1]}",
+            "--model", str(gguf_path(self.models[model_path]["urls"][0])),
             "--port", str(port),
             "--gpulayers", str(layers),
             "--contextsize", str(context_length)
@@ -309,29 +251,14 @@ class KoboldCppBackend:
 
 #コンテクスト長圧縮用処理
     def setting_aicompresser(self,exepath: str):
-        path="models\LFM2.5-1.2B-JP-Q8_0.gguf"
-        def downloading(path:str,download_path:str):
-            with requests.get(path,stream=True) as r:
-                    r.raise_for_status()
-                    with open(download_path.replace(".gguf",".part"),"wb") as f:
-                        for chunk in r.iter_content(chunk_size=1024*1024):
-                            if chunk:
-                                f.write(chunk)
-                    os.replace(download_path.replace(".gguf",".part"),download_path.replace(".part",".gguf"))
-        if os.path.exists(path):
-            pass
-        else:
-            result=threading.Thread(target=downloading,args=("https://huggingface.co/LiquidAI/LFM2.5-1.2B-JP-GGUF/resolve/main/LFM2.5-1.2B-JP-Q8_0.gguf?download=true",path,),daemon=True)
-            result.run()
-            result.join(timeout=300)
         if self.comp_proc and self.comp_proc.poll() is None:
             return "すでに起動しています。"
-        if not os.path.exists(exepath+".exe"):
-            return f"{exepath}.exeが見つかりません"
-
+        path = ensure_model({"urls": [
+            "https://huggingface.co/LiquidAI/LFM2.5-1.2B-JP-GGUF/resolve/main/LFM2.5-1.2B-JP-Q8_0.gguf?download=true"
+        ]})
         cmd = [
             exepath,
-            "--model", "models\LFM2.5-1.2B-JP-Q8_0.gguf",
+            "--model", path,
             "--port", "5015",
             "--gpulayers", "0",
             "--contextsize", "2048"
@@ -430,19 +357,16 @@ class KoboldCppBackend:
         return int(self._post_json("/api/extra/tokencount",{"prompt":text})["value"])
     
     def simple_compresser(self,texts:list[str], header: str, template: str, max_tokens: int):
-        over=True
-        formated=template.format(header + "\n".join(texts))
-        over_length=self.check_over_tokens(formated)+max_tokens
-        current_length=self.check_current_token("\n".join(texts))
-        first_sentence=int(len(texts)*over_length/current_length)
-        while over:
-            new_texts=texts[first_sentence:]
-            if self.check_over_tokens(template.format(header + "\n".join(new_texts)))+max_tokens<0:
-                over=False
+        text = "\n".join(texts)
+        low, high = 0, len(text)
+        while low < high:
+            mid = (low + high) // 2
+            if self.check_over_tokens(template.format(header + text[mid:])) + max_tokens <= 0:
+                high = mid
             else:
-                first_sentence+=1
-        return "\n".join(new_texts)
-    
+                low = mid + 1
+        return text[low:]
+
     def ai_compresser(self,texts:list[str], header: str, template: str, max_tokens: int):
         n = 20
         chunks = [texts[i:i + n] for i in range(0, len(texts), n)]
@@ -454,7 +378,10 @@ class KoboldCppBackend:
                     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
                         s.settimeout(timeout)
                         return s.connect_ex((host, port)) == 0
+            deadline = time.monotonic() + 300
             while not is_listening():
+                if self.comp_proc.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("AI圧縮用KoboldCppの起動に失敗しました")
                 time.sleep(0.1)
         over=True
         current_index=0
@@ -477,6 +404,8 @@ class KoboldCppBackend:
         formatted=template.format(header+current_text)
         if self.check_over_tokens(formatted)+max_tokens<0:
             return formatted
+        if self.check_over_tokens(template.format(header)) + max_tokens > 0:
+            raise ValueError("設定・選択範囲を短くするか、生成量を減らしてください")
         texts=current_text.split("\n")
         print(mode)
         mode_dict={
@@ -494,5 +423,4 @@ class KoboldCppBackend:
             case _:
                 result=""
                 print(3)
-        print(result)
         return template.format(header+result)

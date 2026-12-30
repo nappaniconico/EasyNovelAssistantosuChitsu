@@ -1,13 +1,12 @@
 @echo off
-chcp 65001 > NUL
-set CURL_CMD=C:\Windows\System32\curl.exe
-set KOBOLD_CPP_EXE=koboldcpp.exe
-
-pushd %~dp0
-pushd ..
-
-echo %CURL_CMD% -Lo %KOBOLD_CPP_EXE% https://github.com/LostRuins/koboldcpp/releases/latest/download/koboldcpp.exe
-%CURL_CMD% -Lo %KOBOLD_CPP_EXE% https://github.com/LostRuins/koboldcpp/releases/latest/download/koboldcpp.exe
-if %errorlevel% neq 0 ( pause & popd & exit /b 1 )
-
+setlocal
+pushd "%~dp0.." || exit /b 1
+if not exist ".venv\Scripts\python.exe" (
+  echo Please run create_uv.bat or create_venv.bat first.
+  popd
+  exit /b 1
+)
+".venv\Scripts\python.exe" -m maintenance.kobold
+set "RESULT=%errorlevel%"
 popd
+exit /b %RESULT%

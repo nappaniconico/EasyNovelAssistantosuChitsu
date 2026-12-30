@@ -10,7 +10,14 @@ wheels/
 .venv
 *.gguf
 output
+projects/
 *.exe
 temp_git
 
 *.spec
+models/*.gguf.part*
+koboldcpp.exe.*
+koboldcpp.version.*
+/koboldcpp
+/koboldcpp.new*
+/koboldcpp.bak*
