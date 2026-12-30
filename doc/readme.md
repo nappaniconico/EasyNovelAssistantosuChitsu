@@ -1,26 +1,15 @@
-# Easy Novel Assistant osuChitsu ドキュメント
+# osuChitsu ドキュメント
 
-このフォルダは、画面の各タブごとに使い方と内部仕様を分離して説明します。  
-特に `context長圧縮方式` と `ガタライズスクリプト` は、実装に沿った技術説明を含めています。
+- [初めての方へ](../README.md)
+- [導入・更新・作品移行](installation.md)
+- [執筆・生成・保存](usage.md)
+- [モデル選択とAI接続](models.md)
+- [困ったとき](troubleshooting.md)
+- [開発・テスト・配布](development.md)
+- [AI向けの案内](../AGENTS.md)
 
-## クイックスタート
-1. `launch.bat` を実行
-2. `KoboldCpp` タブでモデル選択して `起動`
-3. `構成` と `パラメータ` を入力
-4. 左側の `リトライ` で本文生成
-5. `保存/終了` タブから保存
+## 旧 Gradio 版の参考資料
 
-## タブ別ドキュメント
-- `構成` タブ: `doc/tabs/composition.md`
-- `パラメータ` タブ: `doc/tabs/parameters.md`
-- `KoboldCpp` タブ: `doc/tabs/koboldcpp.md`
-- `保存/終了` タブ: `doc/tabs/save-exit.md`
-- `ガタライズスクリプト作成` タブ: `doc/tabs/gscript-editor.md`
+以下は過去の画面や実装を説明した資料です。現行版の操作は上のガイドを優先してください。
 
-## 関連ファイル
-- モデル定義: `models/llm.json`
-- ガタライズ既定辞書: `gscript.json`（暗号化JSON）
-- UI本体: `main.py`
-- 生成/圧縮バックエンド: `backend.py`
-- ガタライズ編集ロジック: `gscript_edit.py`
-- 簡易暗号処理: `cipher.py`
+[構成](tabs/composition.md) / [パラメータ](tabs/parameters.md) / [KoboldCpp](tabs/koboldcpp.md) / [保存・終了](tabs/save-exit.md) / [ガタライズ](tabs/gscript-editor.md)

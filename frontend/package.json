@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/app.jsx --bundle --minify --legal-comments=eof --outfile=public/app.js",
+    "test": "node smoke.cjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.49.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.2",
+    "playwright": "1.54.2"
+  }
+}

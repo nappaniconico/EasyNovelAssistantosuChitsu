@@ -31,8 +31,9 @@ def bind_library(demo, panel, fields, body, undo, redo, exit_btn, on_exit,
     def render(data):
         active = data["active"]
         names = [(f"{i+1} · {row[0]}", str(i)) for i, row in enumerate(data["chapters"])]
+        lore = [row + [False] if len(row) == 4 else row for row in data["lore"]]
         return (data, f"{data['id']}/{active}", *data["chapters"][active],
-                *(data[k] if k != "lore" or data[k] else [["", "", "", ""]] for k in fields),
+                *(data[k] if k != "lore" else lore or [["", "", "", "", False]] for k in fields),
                 gr.update(choices=store.titles(), value=data["id"]),
                 gr.update(choices=names, value=str(active)), [], [], "保存済み")
 
@@ -45,7 +46,7 @@ def bind_library(demo, panel, fields, body, undo, redo, exit_btn, on_exit,
             raise gr.Error("読み込み完了後に再度お試しください")
         data = deepcopy(current)
         data.update(zip(fields, values))
-        data["lore"] = [[str(cell or "") for cell in row] for row in data["lore"]
+        data["lore"] = [[str(cell or "") for cell in row[:4]] + ([True] if row[4] is True else []) for row in data["lore"]
                         if any(row)]
         data["chapters"][data["active"]] = [chapter, text]
         if data == current:

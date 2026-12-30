@@ -38,6 +38,18 @@ class TestWriting(unittest.TestCase):
         with self.assertRaises(ValueError):
             target.apply("a", 0, "変更", "彼女")
 
+    def test_applied_lore(self):
+        settings = dict(blank(), lore=[["人物", "葵", "あおい", "私"],
+                                       ["世界", "村", "", "秘境", True],
+                                       ["人物", "別人", "", "不要", False],
+                                       ["世界", "", "", "未入力", True]])
+        applied = []
+        header, _ = prompt(settings, Target("a", 0, "あおい", 3, 3), applied=applied)
+        self.assertEqual(applied, ["人物・葵（一致「あおい」）", "世界・村（常時）"])
+        self.assertIn("村：秘境", header)
+        self.assertNotIn("不要", header)
+        self.assertNotIn("未入力", header)
+
     def test_stream(self):
         backend = object.__new__(KoboldCppBackend)
         backend.temps = Mock(templates={"chatml": "{}"}, temp_name={})

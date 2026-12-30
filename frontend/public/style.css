@@ -1,0 +1,89 @@
+:root{--ink:#233934;--muted:#687871;--line:#dde3dd;--paper:#fffefa;--accent:#196854;--light:#dfede6;color:var(--ink);font:14px/1.55 "Yu Gothic UI","Meiryo",sans-serif;background:#f7f8f4}
+*{box-sizing:border-box}
+body,h3,h4,fieldset,pre{margin:0}
+button,input,textarea,select,.btn{font:inherit;color:inherit;border:1px solid var(--line);background:white;border-radius:8px;padding:9px 11px;min-width:0}
+input:not([type=checkbox]),textarea,select{width:100%;display:block}
+textarea{resize:vertical;line-height:1.8}
+input:focus,select:focus,textarea:focus{outline:2px solid #88b7a8;outline-offset:1px}
+input::placeholder,textarea::placeholder{color:#909c96}
+input[type=range],input[type=checkbox]{accent-color:var(--accent);padding:0;margin:0}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:600;cursor:pointer;transition:background .15s;white-space:nowrap}
+button:disabled{opacity:.42;cursor:default}
+button:not(:disabled):hover,.btn:hover{background:#e9efea}
+button.primary{background:var(--accent);color:white;border-color:transparent}
+button.primary:hover:not(:disabled){background:#115443}
+svg{width:17px;height:17px;stroke-width:1.85;flex-shrink:0}
+.app,article,aside,.paper,fieldset,label{display:flex;flex-direction:column;min-width:0;min-height:0}
+.app{height:100dvh}
+header,main,.line,.row,footer,.bar,h4,.brand,.saved,.crumb{display:flex;align-items:center;gap:9px}
+header{background:var(--paper);height:66px;flex:none;border-bottom:1px solid var(--line);padding:0 22px;gap:14px}
+.brand{font:600 19px Georgia,serif;letter-spacing:-.6px;gap:5px;white-space:nowrap;margin-right:12px}
+.brand em{font-weight:400;color:var(--accent)}
+.brand b{background:var(--accent);color:white;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;margin-right:5px}
+.brand svg{width:21px;height:21px}
+.crumb,.saved,small,p,footer{color:var(--muted);font-size:13px}
+.crumb{overflow:hidden;white-space:nowrap}
+header button,.bar button,nav button,[role=status] button,.new,.chapter{border:0;background:transparent;padding:7px}
+.connection{border:1px solid var(--line);font-size:13px;padding:6px 12px}
+i{height:7px;width:7px;border-radius:100%;background:#ce8649}
+i.online{background:#199667}
+.spacer{flex:1}
+main{position:relative;align-items:stretch;flex:1;min-height:0;gap:0}
+aside{background:#f3f6f1;width:clamp(215px,18vw,285px);border-right:1px solid var(--line)}
+fieldset{padding:24px 18px;overflow:auto;border:0;gap:15px;flex:1}
+fieldset>*{flex-shrink:0}
+.library fieldset{gap:7px}
+h4{font-weight:600;letter-spacing:.08em;color:var(--muted);margin:0 5px 7px}
+h4:nth-of-type(2){margin-top:26px}
+h4 span{margin-left:auto;font-size:12px}
+.new,.chapter{justify-content:flex-start;text-align:left;padding:11px;color:var(--muted)}
+.chapter strong{overflow:hidden;text-overflow:ellipsis}
+.chapter small{margin-left:auto;font-size:11px}
+.chapter.active,nav .selected{background:var(--light);color:var(--accent)}
+footer{padding:18px 24px;border-top:1px solid var(--line);justify-content:space-between}
+article{flex:1;align-items:center;background:var(--paper);padding:0 clamp(18px,3vw,65px)}
+article>*{width:100%;max-width:820px}
+.bar{height:64px;flex:none;font-weight:600;color:var(--muted);border-bottom:1px solid #e9eae4}
+.paper{flex:1;padding:clamp(18px,4vh,60px) 2%;gap:22px;font-family:"Yu Mincho","Hiragino Mincho ProN",serif}
+.paper input,.paper textarea{padding:0;margin:0;outline:none;border:none;background:none;resize:none;border-radius:0}
+.paper input{font-weight:600;font-size:clamp(24px,2vw,34px)}
+.paper textarea{flex:1;min-height:0;font-size:18px;letter-spacing:.045em;line-height:2.15;color:#25332f}
+.composer{background:white;border:1px solid #dbe3db;padding:12px;border-radius:15px;box-shadow:0 4px 20px #143a2710;margin-bottom:24px;overflow:auto;max-height:54%}
+.composer>input{border:0;padding:5px 6px 9px;margin-bottom:6px}
+.composer>.row{justify-content:flex-end}
+.composer>.row button{padding:10px 17px}
+.draft{border-bottom:1px solid var(--line);padding:0 0 12px;margin-bottom:10px}
+.draft textarea,.draft pre,.compare{margin-top:9px;height:16vh;overflow:auto;white-space:pre-wrap;line-height:1.8;font-family:inherit}
+.compare button{display:block;text-align:left;width:100%;white-space:pre-wrap}
+.tools{width:clamp(320px,26vw,430px);background:#fafbf8;border-left:1px solid var(--line);border-right:0}
+nav{display:flex;justify-content:space-between;padding:12px 10px;border-bottom:1px solid var(--line)}
+nav button{flex-direction:column;gap:5px;font-size:11px;padding:8px 4px;flex:1;color:#65776d}
+nav svg{width:19px;height:19px}
+.tools fieldset{padding:22px;gap:18px}
+label{font-weight:600;font-size:13px;gap:7px}
+label.row{flex-direction:row}
+label input,label textarea,label select{font-size:14px;font-weight:400}
+h3{font-size:17px;letter-spacing:.04em}
+p{margin:0;line-height:1.8}
+.tools section{display:grid;gap:10px;background:white;border:1px solid var(--line);border-radius:10px;padding:12px}
+.tools .row button{flex:1}
+.line{justify-content:space-between;overflow-wrap:anywhere}
+output{color:var(--accent);font-variant-numeric:tabular-nums}
+[role=status]{display:flex;align-items:center;gap:12px;position:fixed;left:50%;transform:translateX(-50%);top:72px;background:#234439;color:white;box-shadow:0 6px 20px #22373124;border-radius:12px;padding:9px 17px;max-width:90vw;max-height:40vh;overflow:auto;overflow-wrap:anywhere;z-index:4}
+[role=status] button:hover:not(:disabled){background:#426457}
+.closed{padding:15vh 4vw;text-align:center}
+@media(max-width:940px){
+.library{position:absolute;left:0;top:0;bottom:0;z-index:2;width:280px;box-shadow:4px 0 30px #1533231a}
+.crumb{display:none}
+header{padding:0 12px;gap:5px}
+}
+@media(max-width:720px){
+.tools{position:absolute;right:0;top:0;bottom:0;z-index:2;width:min(100%,360px);box-shadow:-4px 0 30px #1533231a}
+.brand{font-size:0;gap:0;margin:0}
+.saved{font-size:11px;max-width:30vw;max-height:58px;overflow:auto}
+.composer>.row button{font-size:12px;flex:1;padding:9px 3px}
+.composer{margin-bottom:12px;padding:8px}
+.bar{height:45px}
+.draft .row{gap:4px}
+.draft button{padding:6px}
+}

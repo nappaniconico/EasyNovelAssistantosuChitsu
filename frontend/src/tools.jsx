@@ -1,0 +1,117 @@
+import React,{useState} from 'react'
+import {Plus,Trash2,Upload,Download,Power,Play,Square} from 'lucide-react'
+import {api,download,legacy,archive,decodeBook} from './client'
+
+const sliderHelp={
+  temperature:'次の語の選び方に変化をつけます。低いほど定番の表現を選びやすく、高いほど意外な表現も出やすくなります。',
+  top_k:'次のトークン（語や文字のまとまり）を確率の高い順に何個まで候補にするかを決めます。1なら最も確率の高い候補だけを使います。',
+  top_p:'確率の高い候補から順に、合計が指定値に達するまで残します。0.9なら約90％が目安です。下げるほど候補が絞られます。',
+  repeat_penalty:'1で補正なし。1より大きくすると直前に使った語が出にくくなります。人名や口調まで不自然に変わるときは1に近づけてください。',
+  max_new_tokens:'1回に生成する文章の長さの上限です。トークン数と文字数は異なります。途中で切れる場合は増やしてみてください。'
+}
+
+export function Field({label,value,onChange,lines,placeholder,help}){
+  const props={value,placeholder,onChange:e=>onChange(e.target.value)}
+  return <label title={help}>{label}{lines?<textarea rows={lines} {...props}/>:<input {...props}/>}</label>
+}
+
+function UploadFile({label,load,notify,help}){
+  return <label className="btn" title={help}><Upload/>{label}<input type="file" hidden accept=".json" onChange={async e=>{
+    const file=e.target.files[0];e.target.value=''
+    if(file)try{await load(JSON.parse(await file.text()))}catch(err){notify(err.message)}
+  }}/></label>
+}
+
+export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,
+                       rules,setRules,replace,setReplace,notify,histories,loadBook}){
+  const [key,setKey]=useState(''),[words,setWords]=useState('')
+  const [allChapters,setAllChapters]=useState(false)
+  const model=info.models[engine.model]
+  const field=(label,k,lines,placeholder)=><Field {...{label,lines,placeholder}} value={p[k]} onChange={v=>edit({[k]:v})}/>
+  const slider=(label,k,min,max,step,engineField=false)=>{
+    const value=(engineField?engine:params)[k]
+    return <label title={sliderHelp[k]}><span className="line">{label}<output>{value}</output></span>
+      <input type="range" aria-description={sliderHelp[k]} {...{min,max,step,value}} onChange={e=>engineField?configure({[k]:+e.target.value}):setParams({...params,[k]:+e.target.value})}/></label>
+  }
+  if(tab==='構成')return <>
+    <h3>作品の設定</h3>
+    {field('タイトル','title',0,'作品名を入力')}
+    {field('ジャンル','genre',0,'例：現代ファンタジー')}
+    {field('登場人物','characters',4,'名前、性格、口調など')}
+    {field('舞台背景','background',4,'時代や場所、世界のルール')}
+    {field('続きの展開','additional',3,'次の場面で起こること')}
+    {field('自由指示','free_instr',3,'文体や視点など、AIへの指示')}
+  </>
+  if(tab==='人物・世界')return <>
+    <h3>人物・世界</h3>
+    <p>本文・続きの展開・書き直し指示に名前や別名が出た設定を追加します。常時適用なら一致は不要です。名前は必須です。</p>
+    {p.lore.map((row,i)=>{
+      const update=(n,v)=>edit({lore:p.lore.map((r,j)=>j===i?Object.assign([...r],{[n]:v}):r)})
+      return <section key={i}><div className="row">
+        <select aria-label="種類" value={row[0]} onChange={e=>update(0,e.target.value)}><option>人物</option><option>世界</option></select>
+        <button title="削除" onClick={()=>edit({lore:p.lore.filter((_,j)=>j!==i)})}><Trash2/></button></div>
+        <label className="row"><input type="checkbox" checked={!!row[4]} onChange={e=>update(4,e.target.checked)}/>常時適用</label>
+        {['名前','別名（読点区切り）','設定'].map((label,k)=><Field key={label} label={label} lines={k===2?3:0} value={row[k+1]} onChange={v=>update(k+1,v)}/>)}
+      </section>
+    })}
+    <button onClick={()=>edit({lore:[...p.lore,['人物','','','']]})}><Plus/>設定を追加</button>
+  </>
+  if(tab==='生成設定')return <>
+    <h3>生成設定</h3>
+    {slider('表現の幅 · temperature','temperature',0,1,.05)}
+    {slider('候補数 · top_k','top_k',1,64,1)}
+    {slider('累積確率 · top_p','top_p',0,1,.05)}
+    {slider('繰り返し抑制','repeat_penalty',0,2,.1)}
+    {slider('生成量（トークン）','max_new_tokens',64,2048,32)}
+    <label title="本文が長すぎるときの処理です。「シンプル」は古い部分を省いて直近の文章を残します。「AI圧縮」は古い部分をAIで要約するため、処理に時間がかかります。">コンテキスト圧縮<select aria-label="コンテキスト圧縮" value={mode} onChange={e=>setMode(e.target.value)}><option>シンプル</option><option>AI圧縮</option></select></label>
+    <h3>ガタライズスクリプト</h3>
+    <label className="row" title="生成後に、ルールに一致した文字列を変換候補からランダムに選んだ文字列に置き換えます。"><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/>生成結果を変換する</label>
+    <label className="row" title="オンにすると標準ルールの代わりに自作ルールを使います。オフにすると編集中のルールが消えるため、必要なら先にJSON保存してください。"><input type="checkbox" checked={!!rules} onChange={e=>setRules(e.target.checked?{}:null)}/>オリジナルを使用・編集</label>
+    {rules&&<>
+      <UploadFile label="スクリプトを読み込む" help="保存したJSONを読み込み、編集中の変換ルールを置き換えます。" notify={notify} load={async data=>setRules(await api('script/import',data))}/>
+      {Object.entries(rules).map(([k,v])=><div className="line" key={k}>{k} → {v.join('、')}<button title="この文字列の変換ルールを削除します。" onClick={()=>{const copy={...rules};delete copy[k];setRules(copy)}}><Trash2/></button></div>)}
+      <Field label="変換前" help="生成された文章から探す文字列を入力します。" value={key} onChange={setKey}/><Field label="変換候補（カンマ区切り）" help="置き換え先を半角カンマで区切ります。例：微笑んだ,笑みを浮かべた" value={words} onChange={setWords}/>
+      <button title="入力した候補を変換ルールに追加します。同じ変換前の文字列があれば候補を追記します。" disabled={!key.trim()||!words.trim()} onClick={()=>{
+        setRules({...rules,[key]:[...(Object.hasOwn(rules,key)?rules[key]:[]),...words.split(',').filter(Boolean)]})
+        setKey('');setWords('')
+      }}>追加</button>
+      <button title="編集中の変換ルールをJSONファイルとしてダウンロードします。" onClick={async()=>{try{download('gscript.json',await api('script/export',rules))}catch(e){notify(e.message)}}}>JSON保存</button>
+    </>}
+  </>
+  if(tab==='KoboldCpp')return <>
+    <h3>KoboldCpp</h3>
+    <p>モデルを選び「起動」を押してください。初回はモデルと実行ファイルを自動取得します。</p>
+    <label>モデル<select aria-label="モデル" value={engine.model} onChange={e=>configure({model:e.target.value,layers:-1})}>
+      <option value="">モデルを選択</option>{Object.keys(info.models).map(m=><option key={m}>{m}</option>)}
+    </select></label>
+    <div className="row"><button className="primary" onClick={()=>run('start')}><Play/>{engine.exe?'起動':'接続'}</button><button onClick={()=>run('stop')}><Square/>停止</button></div>
+    {slider('GPUレイヤー','layers',-1,model?.max_gpu_layer||0,1,true)}
+    {slider('コンテキスト長','context',2048,262144,2048,true)}
+    <p>メモリ不足の場合は両方の値を下げてください。外部起動時は実行ファイル欄を空にします。</p>
+    <Field label="実行ファイル" value={engine.exe} onChange={exe=>configure({exe})}/>
+    <Field label="接続先 URL" value={engine.url} onChange={url=>configure({url})}/>
+    <h3>バージョン管理</h3><p>同梱版　{installed}</p>
+    <div className="row"><button onClick={()=>run('check')}>最新版を確認</button><button onClick={()=>run('install')}>同梱版を更新</button></div>
+    <p>本体　{info.version}</p>
+    {!info.portable&&<div className="row"><button onClick={()=>run('git')}>更新を確認</button><button onClick={()=>run('update')}>本体を更新</button></div>}
+  </>
+  return <>
+    <h3>書き出し</h3>
+    <button className="primary" onClick={()=>download((p.title||'作品')+'.osuchitsu.json',archive(p,params,engine,mode,replace,rules,histories))}><Download/>作品JSON保存（推奨）</button>
+    <p>全章、人物・世界、生成設定、モデル設定、自作の変換ルール、作品を開いてからの各章の採用履歴を保存します。接続先と実行ファイルのパスは含みません。</p>
+    <label>テキストの範囲<select aria-label="テキストの範囲" value={allChapters?'all':'current'} onChange={e=>setAllChapters(e.target.value==='all')}>
+      <option value="current">現在の章（本文のみ）</option><option value="all">全章（章タイトル付き）</option>
+    </select></label>
+    <button onClick={()=>allChapters
+      ?download((p.title||'作品')+'.txt',p.chapters.map(([name,text],i)=>(name||'第'+(i+1)+'章')+'\n\n'+text).join('\n\n'))
+      :download((p.chapters[p.active][0]||'本文')+'.txt',p.chapters[p.active][1])}><Download/>本文を TXT 保存</button>
+    <h3>旧形式（互換用）</h3>
+    <p>現在の章と採用履歴、一部の設定を保存します。「人物・世界」の個別設定は含みません。</p>
+    <button onClick={()=>download((p.title||'作品')+'.json',legacy(p,params,engine,histories[p.active]??{undo:[],redo:[]}))}><Download/>旧形式の JSON 保存</button>
+    <h3>読み込み</h3>
+    <p>新旧の形式を自動判別します。ファイルに含まれる生成設定も反映されます。</p>
+    <UploadFile label="JSONを別作品として開く" load={data=>loadBook(decodeBook(data,info.models))} notify={notify}/>
+    <h3>終了</h3>
+    <button onClick={()=>run('exit')}><Power/>保存して終了</button>
+  </>
+}

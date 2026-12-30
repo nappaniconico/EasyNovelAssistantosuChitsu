@@ -1,0 +1,42 @@
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from api import server
+
+
+class ReactTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        store = patch.object(server, "store", server.Projects(folder.name))
+        store.start()
+        self.addCleanup(store.stop)
+        self.client = TestClient(server.app, base_url="http://127.0.0.1",
+                                 headers={"x-editor": "local"})
+
+    def test_project(self):
+        data = self.client.get("/api/init").json()
+        p = data["project"]
+        text = "本文"
+        p["chapters"][0][1] = text
+        saved = self.client.post("/api/projects", json=p).json()
+        self.assertEqual(saved["revision"], 2)
+        self.assertEqual(server.store.read(saved["id"])["chapters"][0][1], text)
+        self.assertEqual(self.client.post("/api/projects", json=p).status_code, 409)
+        self.assertEqual(self.client.get("/api/init", headers={"x-editor":""}).status_code, 403)
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+    def test_script(self):
+        rules = {"空": ["青空", "曇天"]}
+        converted = self.client.post("/api/script/export", json=rules).json()
+        self.assertNotEqual(converted, rules)
+        self.assertEqual(self.client.post("/api/script/import", json=converted).json(), rules)
+
+    def test_external(self):
+        with patch.object(server, "ensure_model") as download, patch("requests.get") as get:
+            get.return_value.json.return_value = {"result": "test"}
+            res = self.client.post("/api/runtime/start", json={"exe": ""})
+            self.assertEqual(res.status_code, 200)
+            download.assert_not_called()
