@@ -5,6 +5,8 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.128.0",
+    "uvicorn>=0.40.0",
     "gradio>=6.2.0",
     "pyinstaller>=6.20.0",
     "requests>=2.32.5",

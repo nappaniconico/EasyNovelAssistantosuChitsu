@@ -1,0 +1,1 @@
+"""Local React application."""

@@ -21,3 +21,4 @@ koboldcpp.version.*
 /koboldcpp
 /koboldcpp.new*
 /koboldcpp.bak*
+node_modules/

@@ -16,17 +16,22 @@ class Target:
         return body[:self.start] + replacement + body[self.end:]
 
 
-def prompt(settings, target, instruction=""):
+def prompt(settings, target, instruction="", applied=None):
     instruction = instruction or ""
     people, world = [settings["characters"]], [settings["background"]]
     body = target.body
     context = body + settings["additional"] + instruction
     for row in settings["lore"]:
         kind, name, aliases, description = (list(row) + [""] * 4)[:4]
-        if not name:
+        if not name or not name.strip():
             continue
         keys = [name, *(aliases or "").replace("、", ",").split(",")]
-        if any(k.strip() and k.strip() in context for k in keys):
+        always = len(row) > 4 and row[4] is True
+        match = next((k.strip() for k in keys if k.strip() and k.strip() in context), None)
+        if always or match:
+            if applied is not None:
+                reason = "常時" if always else f"一致「{match}」"
+                applied.append(f"{kind}・{name}（{reason}）")
             entries = people if kind == "人物" else world
             entries.append(f"{name}：{description}")
 
@@ -46,8 +51,8 @@ def prompt(settings, target, instruction=""):
     return header + "/【本文】/\n", body[:target.start]
 
 
-def generate(backend, settings, target, instruction, params, mode, exe, replacements):
-    header, prefix = prompt(settings, target, instruction)
+def generate(backend, settings, target, instruction, params, mode, exe, replacements, applied=None):
+    header, prefix = prompt(settings, target, instruction, applied)
     last = ""
     for snapshot in backend.generate_polled_stream(
         header + prefix, params, header, prefix, mode, exe, params["max_new_tokens"]

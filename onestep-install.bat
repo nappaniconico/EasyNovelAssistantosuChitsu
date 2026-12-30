@@ -1,161 +1,119 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
-
-rem =========================================================
-rem  Settings
-rem =========================================================
-set "SCRIPT_DIR=%~dp0"
-set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-set "TEMP_GIT=%SCRIPT_DIR%\temp_git"
-set "PORTABLE_GIT_EXE=PortableGit-2.52.0-64-bit.7z.exe"
-set "PORTABLE_GIT_URL=https://github.com/git-for-windows/git/releases/download/v2.52.0.windows.1/PortableGit-2.52.0-64-bit.7z.exe"
-set "PORTABLE_GIT_HOME=%TEMP_GIT%\PortableGit"
-set "GIT_CMD=%PORTABLE_GIT_HOME%\cmd\git.exe"
-
-set "REPO_URL=https://github.com/nappaniconico/EasyNovelAssistantosuChitsu.git"
-set "REPO_DIR=%SCRIPT_DIR%\EasyNovelAssistantosuChitsu"
-
-echo.
-echo === Start setup ===
-echo Script dir: "%SCRIPT_DIR%"
-
-rem =========================================================
-rem  1) Prepare temp_git and download PortableGit
-rem =========================================================
-if not exist "%TEMP_GIT%" (
-  echo [1/7] Creating "%TEMP_GIT%"
-  mkdir "%TEMP_GIT%"
-)
-
-if not exist "%TEMP_GIT%\%PORTABLE_GIT_EXE%" (
-  echo [1/7] Downloading PortableGit
-  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$ProgressPreference='SilentlyContinue';" ^
-    "Invoke-WebRequest '%PORTABLE_GIT_URL%' -OutFile '%TEMP_GIT%\%PORTABLE_GIT_EXE%'" || (
-      echo ERROR: Failed to download PortableGit.
-      exit /b 1
-    )
-) else (
-  echo [1/7] PortableGit already downloaded.
-)
-
-rem =========================================================
-rem  2) Extract PortableGit
-rem =========================================================
-if not exist "%GIT_CMD%" (
-  echo [2/7] Extracting PortableGit
-  if exist "%PORTABLE_GIT_HOME%" rmdir /s /q "%PORTABLE_GIT_HOME%"
-  mkdir "%PORTABLE_GIT_HOME%"
-
-  "%TEMP_GIT%\%PORTABLE_GIT_EXE%" -y -o"%PORTABLE_GIT_HOME%" >nul || (
-    echo ERROR: Failed to extract PortableGit.
-    exit /b 1
-  )
-) else (
-  echo [2/7] PortableGit already extracted.
-)
-
-if not exist "%GIT_CMD%" (
-  echo ERROR: git.exe not found.
-  exit /b 1
-)
-
-set "PATH=%PORTABLE_GIT_HOME%\cmd;%PORTABLE_GIT_HOME%\usr\bin;%PATH%"
-
-rem =========================================================
-rem  3) Clone or pull repository
-rem =========================================================
-echo [3/7] Sync repository
-if exist "%REPO_DIR%\.git" (
-  echo - repo exists, pulling
-  "%GIT_CMD%" -C "%REPO_DIR%" diff --quiet HEAD -- || (
-    echo ERROR: Cannot update. Check local changes with git status.
-    exit /b 1
-  )
-  "%GIT_CMD%" -C "%REPO_DIR%" pull --ff-only || (
-    echo ERROR: git pull failed.
-    exit /b 1
-  )
-) else (
-  echo - cloning
-  "%GIT_CMD%" clone "%REPO_URL%" "%REPO_DIR%" || (
-    echo ERROR: git clone failed.
-    exit /b 1
-  )
-)
-
-rem =========================================================
-rem  4) Install uv via official PowerShell installer
-rem =========================================================
-echo [4/7] Ensure uv is installed
-
-where uv >nul 2>&1
-if %ERRORLEVEL%==0 (
-  echo - uv already available
-) else (
-  echo - Installing uv using official installer
-  powershell -ExecutionPolicy ByPass -Command "irm https://astral.sh/uv/install.ps1 | iex" || (
-    echo ERROR: uv installation failed.
-    exit /b 1
-  )
-
-  rem uv is typically installed into %USERPROFILE%\.cargo\bin
-  if exist "%USERPROFILE%\.cargo\bin" (
-    set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
-  )
-)
-
-where uv >nul 2>&1
-if not %ERRORLEVEL%==0 (
-  echo ERROR: uv not found after installation.
-  echo Try opening a new terminal or ensure PATH contains:
-  echo   %USERPROFILE%\.cargo\bin
-  exit /b 1
-)
-
-rem =========================================================
-rem  5) Move temp_git into EasyNovelAssistantosuChitsu
-rem =========================================================
-echo [5/7] Moving temp_git into repository
-
-set "DEST_TEMP_GIT=%REPO_DIR%\temp_git"
-
-if exist "%DEST_TEMP_GIT%" (
-  echo - Removing existing "%DEST_TEMP_GIT%"
-  rmdir /s /q "%DEST_TEMP_GIT%"
-)
-
-move "%TEMP_GIT%" "%DEST_TEMP_GIT%" >nul || (
-  echo ERROR: Failed to move temp_git.
-  exit /b 1
-)
-
-echo - temp_git moved successfully
-
-
-rem =========================================================
-rem  6) Run uv sync
-rem =========================================================
-echo [6/7] Running uv sync
-pushd "%REPO_DIR%"
-uv sync --locked || (
-  popd
-  echo ERROR: uv sync failed.
-  exit /b 1
-)
+setlocal EnableExtensions DisableDelayedExpansion
+chcp 65001 >nul
+set "OSUCHITSU_SETUP=%~f0"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$code = [IO.File]::ReadAllText($env:OSUCHITSU_SETUP); & ([scriptblock]::Create(($code -split '(?m)^# SETUP_SCRIPT\r?$',2)[1]))"
+if errorlevel 1 goto failed
+if /i "%~1"=="--no-launch" exit /b 0
+pushd "%~dp0EasyNovelAssistantosuChitsu" || goto failed
+call launch_react.bat
+set "RESULT=%errorlevel%"
 popd
+exit /b %RESULT%
+:failed
+echo セットアップに失敗しました。上のエラーと doc\troubleshooting.md を確認してください。
+echo https://github.com/nappaniconico/EasyNovelAssistantosuChitsu/blob/main/doc/troubleshooting.md
+pause
+exit /b 1
 
-echo.
+# SETUP_SCRIPT
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$parent = Split-Path -Parent $env:OSUCHITSU_SETUP
+$repo = Join-Path $parent 'EasyNovelAssistantosuChitsu'
+$url = 'https://github.com/nappaniconico/EasyNovelAssistantosuChitsu.git'
+$stage = '配置先の確認'
 
-rem =========================================================
-rem  7) Download koboldcpp.exe into EasyNovelAssistantosuChitsu
-rem =========================================================
-echo [7/7] Ensure koboldcpp.exe exists
+function Find-Tool($name, $paths) {
+    $cmd = Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    foreach ($path in $paths) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+    }
+}
 
-pushd "%REPO_DIR%" || exit /b 1
-if not exist koboldcpp.exe (
-  call setup\download_koboldcpp.bat || (popd & exit /b 1)
-)
-popd
-echo === Done! ===
-exit /b 0
+try {
+    Write-Host "インストール先　$repo"
+    if (Test-Path -LiteralPath "$parent\launch_react.bat") {
+        throw 'ここはアプリ本体のフォルダです。起動には launch_react.bat を使い、新規導入は別のフォルダで行ってください。'
+    }
+    $existing = Test-Path -LiteralPath $repo
+    if ($existing -and !(Test-Path -LiteralPath "$repo\.git")) {
+        throw '同名のフォルダがあります。中身を削除せず、別の空きフォルダで実行してください。'
+    }
+    $tools = $null
+    $stage = '[1/4] Git の準備'
+    Write-Host $stage
+    $portable = "$repo\temp_git\PortableGit\cmd\git.exe"
+    $git = Find-Tool git @($portable)
+    if (!$git) {
+        Write-Host 'Git for Windows から PortableGit (x64) を取得しています…'
+        $release = Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest'
+        $asset = $release.assets | Where-Object { $_.name -match '^PortableGit-[0-9.]+-64-bit\.7z\.exe$' } | Select-Object -First 1
+        if (!$asset -or $asset.digest -notmatch '^sha256:[a-fA-F0-9]{64}$') {
+            throw 'PortableGit の配布情報を確認できません。Git を手動で導入して再試行してください。'
+        }
+        $tools = Join-Path $parent ('osuChitsu-git-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tools | Out-Null
+        $archive = "$tools\PortableGit.exe"
+        Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archive
+        if ("sha256:$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash)" -ne $asset.digest) {
+            throw 'PortableGit の検証に失敗しました。ネットワークを確認してください。'
+        }
+        $extract = Start-Process -FilePath $archive -ArgumentList "-y -o`"$tools\PortableGit`"" -Wait -PassThru -WindowStyle Hidden
+        $git = "$tools\PortableGit\cmd\git.exe"
+        if ($extract.ExitCode -ne 0 -or !(Test-Path -LiteralPath $git)) { throw 'PortableGit を展開できません。' }
+        Remove-Item -LiteralPath $archive
+    }
+
+    $stage = '[2/4] 本体の取得・更新'
+    Write-Host $stage
+    if ($existing) {
+        $origin = & $git -C $repo remote get-url origin
+        if ($LASTEXITCODE -ne 0 -or $origin -ne $url) { throw '取得元が異なります。既存環境の更新を中止しました。' }
+        $branch = & $git -C $repo branch --show-current
+        if ($LASTEXITCODE -ne 0 -or $branch -cne 'main') { throw 'main 以外のブランチです。自動更新を中止しました。' }
+        & $git -C $repo diff --quiet HEAD --
+        if ($LASTEXITCODE -ne 0) { throw 'ローカル変更を確認してください。更新せずに起動するには launch_react.bat を使ってください。' }
+        & $git -C $repo pull --ff-only origin main
+    } else {
+        & $git clone --branch main $url $repo
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Git の処理に失敗しました。通信と上記のメッセージを確認してください。' }
+    if ($tools -and !(Test-Path -LiteralPath "$repo\temp_git")) {
+        $resolvedTools = (Resolve-Path -LiteralPath $tools).ProviderPath
+        $resolvedRepo = (Resolve-Path -LiteralPath $repo).ProviderPath
+        if ((Split-Path -Parent $resolvedTools) -ne $parent -or (Split-Path -Parent $resolvedRepo) -ne $parent) {
+            throw 'PortableGit の配置先を確認してください。'
+        }
+        Move-Item -LiteralPath $tools -Destination "$repo\temp_git"
+    }
+    foreach ($file in 'launch_react.bat','react_main.py','frontend\public\app.js','uv.lock','pyproject.toml') {
+        if (!(Test-Path -LiteralPath "$repo\$file" -PathType Leaf)) { throw "配布ファイルが不足しています　$file" }
+    }
+
+    $stage = '[3/4] uv の準備'
+    Write-Host $stage
+    $paths = @("$env:USERPROFILE\.local\bin\uv.exe","$env:USERPROFILE\.cargo\bin\uv.exe")
+    $uv = Find-Tool uv $paths
+    if (!$uv) {
+        Write-Host 'Astral 公式インストーラーで uv を導入しています…'
+        $env:UV_INSTALL_DIR = "$env:USERPROFILE\.local\bin"
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command 'irm https://astral.sh/uv/install.ps1 | iex'
+        if ($LASTEXITCODE -ne 0) { throw 'uv の導入に失敗しました。通信を確認してください。' }
+        $uv = Find-Tool uv $paths
+        if (!$uv) { throw 'uv.exe が見つかりません。ターミナルを開き直し、uv --version を確認してください。' }
+    }
+    $stage = '[4/4] Python と依存ライブラリの準備'
+    Write-Host $stage
+    Set-Location -LiteralPath $repo
+    $env:UV_PROJECT_ENVIRONMENT = "$repo\.venv"
+    & $uv sync --locked
+    if ($LASTEXITCODE -ne 0) { throw 'アプリを終了し、通信と空き容量を確認して再実行してください。' }
+    Write-Host "準備完了。次回からは $repo\launch_react.bat を実行してください。"
+} catch {
+    Write-Host "$stage で停止しました。 $($_.Exception.Message)" -ForegroundColor Red
+    if ($tools -and (Test-Path -LiteralPath $tools)) { Write-Host "一時ファイル　$tools" }
+    exit 1
+}

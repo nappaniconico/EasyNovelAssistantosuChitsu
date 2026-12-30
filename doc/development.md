@@ -1,0 +1,30 @@
+# 開発・テスト・配布
+
+リポジトリのルートで実行します。通常の利用手順は [インストール](installation.md) を参照してください。
+
+## 構成
+
+- React 版は react_main.py がローカルサーバーを起動します。api/server.py が FastAPI と静的ファイル配信、frontend/src が画面を担当します。
+- Gradio 版は main.py と ui/ が画面とイベントを担当します。
+- novel/projects.py は作品保存、novel/writing.py はプロンプト・生成・置換、backend.py は KoboldCpp との通信を担当します。
+- maintenance/ はダウンロードと更新、git_controll.py は Git 版の本体更新を担当します。
+
+## 開発環境とテスト
+
+Windows、Git、uv、Node.js と npm を用意します。ブラウザテストには Chrome を使用します。
+
+```powershell
+uv sync --locked
+npm --prefix frontend ci
+npm --prefix frontend run build
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+npm --prefix frontend test
+```
+
+JSX を変更したら必ず再ビルドします。操作テストは一時作品と模擬生成を使います。tests/test_installer.py は一時 Git リポジトリと依存のないテスト用アプリで、導入、再実行、自動起動、変更保護を確認します。Windows、Git、uv が必要です。外部からのツール取得は別途クリーンな Windows 環境で確認します。
+
+## 公開前の確認
+
+1. git status で未追跡ファイルを確認します。main に起動 BAT、react_main.py、api、frontend のソース・ロックファイル・public 内のビルド成果物、依存定義、ドキュメントが揃っていることを確認します。作品、モデル本体、開発用環境は配布しません。
+2. 新規取得したソースで Node.js なしの起動、初回保存、既存作品の復元、終了を確認します。単体配布する onestep-install.bat は GitHub の main を取得するため公開対象と取得先を一致させます。
+3. EXE を作成する場合は `.\setup\build_react.bat` を実行します。PyInstaller の出力先は dist/osuChitsu.exe です。モデル本体、作品、KoboldCpp は同梱されません。書き込み可能な新しいフォルダで起動確認します。

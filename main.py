@@ -75,7 +75,7 @@ def build_ui() -> gr.Blocks:
     backend = KoboldCppBackend(KoboldCppConfig(base_url="http://127.0.0.1:5001"))
     gse=Gscript_editer()
 
-    with gr.Blocks(title="Easy Novel Assistant osuChitsu") as demo:
+    with gr.Blocks(title="osuChitsu") as demo:
         # undo/redo stacks
         undo_stack = gr.State([])  # List[str]
         redo_stack = gr.State([])  # List[str]
@@ -105,9 +105,9 @@ def build_ui() -> gr.Blocks:
                             original_file=gr.File(visible="hidden")
                             
                     with gr.TabItem("人物・世界"):
-                        gr.Markdown("種類に「人物」または「世界」を入力。名前や別名が本文・展開・書き直し指示に出た設定を生成時に追加します。")
-                        lore = gr.Dataframe(headers=["種類", "名前", "別名（読点区切り）", "設定"],
-                                            column_count=4, type="array", interactive=True)
+                        gr.Markdown("種類に「人物」または「世界」を入力。名前や別名が本文・展開・書き直し指示に出た設定を生成時に追加します。「常時適用」にチェックすると、名前の一致に関係なく追加します。名前は必須です。")
+                        lore = gr.Dataframe(headers=["種類", "名前", "別名（読点区切り）", "設定", "常時適用"],
+                                            column_count=5, datatype=["str"] * 4 + ["bool"], type="array", interactive=True)
 
                     with gr.TabItem("パラメータ"):
                         temperature = gr.Slider(0.0, 1.0, value=0.7, step=0.05, label="temperature", interactive=True,info="このパラメータが高いほど意外性のある文章になります。")
