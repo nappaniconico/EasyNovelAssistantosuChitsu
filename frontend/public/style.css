@@ -87,3 +87,22 @@ header{padding:0 12px;gap:5px}
 .draft .row{gap:4px}
 .draft button{padding:6px}
 }
+
+.instruction summary{cursor:pointer;color:var(--accent);font-weight:600}
+.instruction textarea{margin-top:8px;min-height:10em}
+.parameter{display:grid;gap:8px;font-size:13px;font-weight:600}
+.parameter input[type=number]{width:82px;padding:5px 7px;text-align:right;color:var(--accent);font-variant-numeric:tabular-nums}
+.loreSheet{width:min(1120px,96vw);max-width:96vw;max-height:90dvh;padding:16px;border:1px solid var(--line);border-radius:14px;color:var(--ink);background:var(--paper)}
+.loreSheet::backdrop{background:#122b2570}
+.loreSheet[open]{display:flex;flex-direction:column;gap:14px}
+.sheetScroll{overflow:auto;border:1px solid var(--line);border-radius:8px}
+.sheetScroll p{padding:12px}
+.loreSheet table{width:100%;min-width:800px;border-spacing:0;text-align:left;font-size:13px}
+.loreSheet th{background:var(--light);position:sticky;top:0;padding:10px 8px;z-index:1}
+.loreSheet td{padding:6px;border-top:1px solid var(--line)}
+.loreSheet td:first-child{width:100px}
+.loreSheet td:nth-child(2){width:17%}
+.loreSheet td:nth-child(3){width:22%}
+.loreSheet td:nth-last-child(-n+2),.loreSheet th:nth-last-child(-n+2){white-space:nowrap;text-align:center;width:1%}
+.loreSheet tr:focus-within{background:#f0f7f3}
+.loreSheet textarea{min-height:3em}

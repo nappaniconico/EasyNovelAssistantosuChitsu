@@ -1,4 +1,4 @@
-import React,{useState} from 'react'
+import React,{useRef,useState} from 'react'
 import {Plus,Trash2,Upload,Download,Power,Play,Square} from 'lucide-react'
 import {api,download,legacy,archive,decodeBook} from './client'
 
@@ -22,6 +22,69 @@ function UploadFile({label,load,notify,help}){
   }}/></label>
 }
 
+function Parameter({label,help,min,max,step,value,change}){
+  const [draft,setDraft]=useState(null)
+  const limits={min,max,step}
+  return <div className="parameter" title={help}>
+    <div className="line"><span>{label}</span>
+      <input type="number" aria-label={label+' 数値'} aria-description={help} {...limits}
+        value={draft??value} onChange={e=>setDraft(e.target.value)}
+        onBlur={e=>{
+          const n=e.target.valueAsNumber
+          if(Number.isFinite(n)){
+            const bounded=Math.min(max,Math.max(min,n))
+            change(+bounded.toFixed(step===1?0:2))
+          }
+          setDraft(null)
+        }}
+        onKeyDown={e=>{
+          if(e.key==='Enter')e.currentTarget.blur()
+          if(e.key==='Escape')setDraft(null)
+        }}/>
+    </div>
+    <label title={help}><input type="range" aria-label={label} aria-description={help}
+      {...limits} value={value} onChange={e=>change(e.target.valueAsNumber)}/></label>
+  </div>
+}
+
+function LoreEditor({rows,edit}){
+  const dialog=useRef(null)
+  const add=()=>edit({lore:[...rows,['人物','','','',false]]})
+  function controls(row,i,table){
+    const update=(n,v)=>edit({lore:rows.map((r,j)=>j===i?Object.assign([...r],{[n]:v}):r)})
+    const kind=<select aria-label="種類" value={row[0]} onChange={e=>update(0,e.target.value)}><option>人物</option><option>世界</option></select>
+    const remove=<button title="削除" onClick={()=>edit({lore:rows.filter((_,j)=>j!==i)})}><Trash2/></button>
+    const always=<input aria-label="常時適用" type="checkbox" checked={!!row[4]} onChange={e=>update(4,e.target.checked)}/>
+    const fields=['名前','別名（読点区切り）','設定'].map((label,k)=>{
+      const props={value:row[k+1],onChange:e=>update(k+1,e.target.value),'aria-label':label}
+      const input=k===2?<textarea rows={table?2:3} {...props}/>:<input {...props}/>
+      return table?<td key={label}>{input}</td>:<label key={label}>{label}{input}</label>
+    })
+    return table?<tr key={i}><td>{kind}</td>{fields}<td>{always}</td><td>{remove}</td></tr>:
+      <section key={i}><div className="row">{kind}{remove}</div>
+        <label className="row">{always}常時適用</label>{fields}</section>
+  }
+  const [open,setOpen]=useState(false)
+  return <>
+    <button onClick={()=>{setOpen(true);dialog.current.showModal()}}>表形式で編集（{rows.length}件）</button>
+    <dialog className="loreSheet" ref={dialog} onClose={()=>setOpen(false)} aria-label="人物・世界の表編集">
+      <div className="line"><h3>人物・世界</h3><button onClick={()=>dialog.current.close()}>カードに戻る</button></div>
+      <div className="sheetScroll">
+        <table><thead><tr>{['種類','名前','別名（読点区切り）','設定','常時適用','削除'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{open&&rows.map((r,i)=>controls(r,i,true))}</tbody>
+        </table>
+        {!rows.length&&<p>「行を追加」で最初の設定を入力できます。</p>}
+      </div>
+      <div className="line"><button className="primary" onClick={()=>{
+        add()
+        requestAnimationFrame(()=>dialog.current?.querySelector('tbody tr:last-child input')?.focus())
+      }}><Plus/>行を追加</button><small>変更はカードにも反映されます</small></div>
+    </dialog>
+    {!open&&rows.map((r,i)=>controls(r,i,false))}
+    <button onClick={add}><Plus/>設定を追加</button>
+  </>
+}
+
 export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,
                        rules,setRules,replace,setReplace,notify,histories,loadBook}){
   const [key,setKey]=useState(''),[words,setWords]=useState('')
@@ -30,8 +93,9 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
   const field=(label,k,lines,placeholder)=><Field {...{label,lines,placeholder}} value={p[k]} onChange={v=>edit({[k]:v})}/>
   const slider=(label,k,min,max,step,engineField=false)=>{
     const value=(engineField?engine:params)[k]
+    if(!engineField)return <Parameter key={k} {...{label,min,max,step,value}} help={sliderHelp[k]} change={n=>setParams(prev=>({...prev,[k]:n}))}/>
     return <label title={sliderHelp[k]}><span className="line">{label}<output>{value}</output></span>
-      <input type="range" aria-description={sliderHelp[k]} {...{min,max,step,value}} onChange={e=>engineField?configure({[k]:+e.target.value}):setParams({...params,[k]:+e.target.value})}/></label>
+      <input type="range" aria-description={sliderHelp[k]} {...{min,max,step,value}} onChange={e=>configure({[k]:+e.target.value})}/></label>
   }
   if(tab==='構成')return <>
     <h3>作品の設定</h3>
@@ -40,29 +104,23 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
     {field('登場人物','characters',4,'名前、性格、口調など')}
     {field('舞台背景','background',4,'時代や場所、世界のルール')}
     {field('続きの展開','additional',3,'次の場面で起こること')}
-    {field('自由指示','free_instr',3,'文体や視点など、AIへの指示')}
+    <details className="instruction" open>
+      <summary>自由指示</summary>
+      <textarea aria-label="自由指示" rows={10} placeholder="文体や視点など、AIへの指示" value={p.free_instr} onChange={e=>edit({free_instr:e.target.value})}/>
+    </details>
   </>
   if(tab==='人物・世界')return <>
     <h3>人物・世界</h3>
     <p>本文・続きの展開・書き直し指示に名前や別名が出た設定を追加します。常時適用なら一致は不要です。名前は必須です。</p>
-    {p.lore.map((row,i)=>{
-      const update=(n,v)=>edit({lore:p.lore.map((r,j)=>j===i?Object.assign([...r],{[n]:v}):r)})
-      return <section key={i}><div className="row">
-        <select aria-label="種類" value={row[0]} onChange={e=>update(0,e.target.value)}><option>人物</option><option>世界</option></select>
-        <button title="削除" onClick={()=>edit({lore:p.lore.filter((_,j)=>j!==i)})}><Trash2/></button></div>
-        <label className="row"><input type="checkbox" checked={!!row[4]} onChange={e=>update(4,e.target.checked)}/>常時適用</label>
-        {['名前','別名（読点区切り）','設定'].map((label,k)=><Field key={label} label={label} lines={k===2?3:0} value={row[k+1]} onChange={v=>update(k+1,v)}/>)}
-      </section>
-    })}
-    <button onClick={()=>edit({lore:[...p.lore,['人物','','','']]})}><Plus/>設定を追加</button>
+    <LoreEditor rows={p.lore} edit={edit}/>
   </>
   if(tab==='生成設定')return <>
     <h3>生成設定</h3>
-    {slider('表現の幅 · temperature','temperature',0,1,.05)}
+    {slider('表現の幅 · temperature','temperature',0,1,.01)}
     {slider('候補数 · top_k','top_k',1,64,1)}
-    {slider('累積確率 · top_p','top_p',0,1,.05)}
-    {slider('繰り返し抑制','repeat_penalty',0,2,.1)}
-    {slider('生成量（トークン）','max_new_tokens',64,2048,32)}
+    {slider('累積確率 · top_p','top_p',0,1,.01)}
+    {slider('繰り返し抑制','repeat_penalty',0,2,.01)}
+    {slider('生成量（トークン）','max_new_tokens',64,2048,1)}
     <label title="本文が長すぎるときの処理です。「シンプル」は古い部分を省いて直近の文章を残します。「AI圧縮」は古い部分をAIで要約するため、処理に時間がかかります。">コンテキスト圧縮<select aria-label="コンテキスト圧縮" value={mode} onChange={e=>setMode(e.target.value)}><option>シンプル</option><option>AI圧縮</option></select></label>
     <h3>ガタライズスクリプト</h3>
     <label className="row" title="生成後に、ルールに一致した文字列を変換候補からランダムに選んだ文字列に置き換えます。"><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/>生成結果を変換する</label>
