@@ -6,7 +6,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$code = [IO.File]::R
 if errorlevel 1 goto failed
 if /i "%~1"=="--no-launch" exit /b 0
 pushd "%~dp0EasyNovelAssistantosuChitsu" || goto failed
-call launch_react.bat
+call launch.bat
 set "RESULT=%errorlevel%"
 popd
 exit /b %RESULT%
@@ -35,8 +35,8 @@ function Find-Tool($name, $paths) {
 
 try {
     Write-Host "インストール先　$repo"
-    if (Test-Path -LiteralPath "$parent\launch_react.bat") {
-        throw 'ここはアプリ本体のフォルダです。起動には launch_react.bat を使い、新規導入は別のフォルダで行ってください。'
+    if (Test-Path -LiteralPath "$parent\launch.bat") {
+        throw 'ここはアプリ本体のフォルダです。起動には launch.bat を使い、新規導入は別のフォルダで行ってください。'
     }
     $existing = Test-Path -LiteralPath $repo
     if ($existing -and !(Test-Path -LiteralPath "$repo\.git")) {
@@ -75,7 +75,7 @@ try {
         $branch = & $git -C $repo branch --show-current
         if ($LASTEXITCODE -ne 0 -or $branch -cne 'main') { throw 'main 以外のブランチです。自動更新を中止しました。' }
         & $git -C $repo diff --quiet HEAD --
-        if ($LASTEXITCODE -ne 0) { throw 'ローカル変更を確認してください。更新せずに起動するには launch_react.bat を使ってください。' }
+        if ($LASTEXITCODE -ne 0) { throw 'ローカル変更を確認してください。更新せずに起動するには launch.bat を使ってください。' }
         & $git -C $repo pull --ff-only origin main
     } else {
         & $git clone --branch main $url $repo
@@ -89,7 +89,7 @@ try {
         }
         Move-Item -LiteralPath $tools -Destination "$repo\temp_git"
     }
-    foreach ($file in 'launch_react.bat','react_main.py','frontend\public\app.js','uv.lock','pyproject.toml') {
+    foreach ($file in 'launch.bat','main.py','frontend\public\app.js','uv.lock','pyproject.toml') {
         if (!(Test-Path -LiteralPath "$repo\$file" -PathType Leaf)) { throw "配布ファイルが不足しています　$file" }
     }
 
@@ -109,9 +109,9 @@ try {
     Write-Host $stage
     Set-Location -LiteralPath $repo
     $env:UV_PROJECT_ENVIRONMENT = "$repo\.venv"
-    & $uv sync --locked
+    & $uv sync --locked --no-dev
     if ($LASTEXITCODE -ne 0) { throw 'アプリを終了し、通信と空き容量を確認して再実行してください。' }
-    Write-Host "準備完了。次回からは $repo\launch_react.bat を実行してください。"
+    Write-Host "準備完了。次回からは $repo\launch.bat を実行してください。"
 } catch {
     Write-Host "$stage で停止しました。 $($_.Exception.Message)" -ForegroundColor Red
     if ($tools -and (Test-Path -LiteralPath $tools)) { Write-Host "一時ファイル　$tools" }

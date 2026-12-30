@@ -10,7 +10,7 @@ if %ERRORLEVEL%==0 (
     exit /b 1
   )
 
-  rem uv is typically installed into %USERPROFILE%\.cargo\bin
+  set "PATH=%USERPROFILE%\.local\bin;%PATH%"
   if exist "%USERPROFILE%\.cargo\bin" (
     set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
   )
@@ -23,4 +23,4 @@ if not %ERRORLEVEL%==0 (
   echo   %USERPROFILE%\.cargo\bin
   exit /b 1
 )
-uv sync
+uv sync --locked --no-dev

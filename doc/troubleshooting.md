@@ -13,17 +13,17 @@
 | BAT がテキストとして開く | 拡張子とダウンロード元を確認。GitHub の「Download raw file」で保存し直す |
 | 同名のフォルダがある | 既存環境ならその中の起動ファイルを使用。途中で失敗したフォルダは残し、別の空の親フォルダで試す |
 | 1 Git の取得・検証に失敗 | GitHub への通信と空き容量を確認。検証を無効にせず、必要なら [Git for Windows](https://gitforwindows.org/) を導入して新しい端末で git --version を確認 |
-| 2 取得元・ブランチ・ローカル変更で停止 | 本体フォルダで git status、git branch --show-current、git remote -v を確認。変更を残したまま使うなら launch_react.bat から起動 |
-| 2 配布ファイル不足 | 取得した版に launch_react.bat、react_main.py、frontend/public/app.js があるか確認。旧版なら対応版を入手するか Gradio 版を使用 |
+| 2 取得元・ブランチ・ローカル変更で停止 | 本体フォルダで git status、git branch --show-current、git remote -v を確認。変更を残したまま使うなら launch.bat から起動 |
+| 2 配布ファイル不足 | 取得した版に launch.bat、main.py、frontend/public/app.js があるか確認。旧版なら対応版を入手 |
 | 3 uv が見つからない | ターミナルを開き直し uv --version を確認。必要なら [公式手順](https://docs.astral.sh/uv/getting-started/installation/) で導入 |
-| 4 依存関係の同期に失敗 | アプリを終了し、ネット接続とディスク容量を確認。本体フォルダで uv sync --locked を実行して末尾のエラーを確認 |
+| 4 依存関係の同期に失敗 | アプリを終了し、ネット接続とディスク容量を確認。本体フォルダで uv sync --locked --no-dev を実行して末尾のエラーを確認 |
 
 会社や学校のPCで実行が制限されている場合は管理者に相談してください。ウイルス対策を無効にする必要はありません。
 
 ## 画面が開かない
 
 - 黒い画面に表示された URL をそのまま開きます。React 版は通常 7861 で、使用中なら別の空きポートになります。既に起動している場合は重複起動を避けます。
-- すぐ閉じる場合は、本体フォルダの PowerShell で `.\launch_react.bat` を実行してエラーを確認します。Python の場合は `python --version` で 3.11 以上か確認します。
+- すぐ閉じる場合は、本体フォルダの PowerShell で `.\launch.bat` を実行してエラーを確認します。Python の場合は `python --version` で 3.11 以上か確認します。
 - 更新後に古い画面が残る場合は、保存して終了後に再起動し、Ctrl+F5 で再読み込みします。
 
 ## 生成できない
