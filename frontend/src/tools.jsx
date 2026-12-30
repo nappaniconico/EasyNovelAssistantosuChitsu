@@ -85,7 +85,27 @@ function LoreEditor({rows,edit}){
   </>
 }
 
-export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,
+function PortableUpdates({updater,run}){
+  const {prefs,changePrefs,checking,checkUpdate,release}=updater
+  return <section className="appUpdate">
+    <h3>本体の更新</h3>
+    <label className="row"><input type="checkbox" disabled={checking} checked={prefs.automatic}
+      onChange={e=>changePrefs({automatic:e.target.checked})}/>起動時にGitHubで更新を確認</label>
+    <label className="row"><input type="checkbox" disabled={checking} checked={prefs.preview}
+      onChange={e=>changePrefs({preview:e.target.checked})}/>プレリリースも含める</label>
+    <button disabled={checking} onClick={()=>checkUpdate()}>{checking?'確認中…':'本体の更新を確認'}</button>
+    {release&&<>
+      <strong>{release.tag}　{(release.size/1048576).toFixed(1)} MB</strong>
+      <details open><summary>リリースノート</summary>
+        <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'28vh',overflow:'auto',font:'inherit'}}>{release.notes||'説明はありません'}</pre>
+      </details>
+      <p>KoboldCppを停止してから更新してください。旧版はEXEの隣に保存します。</p>
+      <button disabled={checking} className="primary" onClick={()=>run('portable')}>更新して再起動</button>
+    </>}
+  </section>
+}
+
+export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,updater,
                        rules,setRules,replace,setReplace,notify,histories,loadBook}){
   const [key,setKey]=useState(''),[words,setWords]=useState('')
   const [allChapters,setAllChapters]=useState(false)
@@ -151,6 +171,7 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
     <h3>バージョン管理</h3><p>同梱版　{installed}</p>
     <div className="row"><button onClick={()=>run('check')}>最新版を確認</button><button onClick={()=>run('install')}>同梱版を更新</button></div>
     <p>本体　{info.version}</p>
+    {info.portable&&updater.prefs&&<PortableUpdates updater={updater} run={run}/>}
     {!info.portable&&<div className="row"><button onClick={()=>run('git')}>更新を確認</button><button onClick={()=>run('update')}>本体を更新</button></div>}
   </>
   return <>

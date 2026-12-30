@@ -23,7 +23,7 @@ def build():
     args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile",
             "--name", "osuChitsu", "--specpath", str(BUILD), "--workpath", str(BUILD / "work"),
             "--distpath", str(BUILD / "bin"), "--noupx"]
-    for source, dst in [(BUILD / "VERSION", "."), (ROOT / "models/llm.json", "models"),
+    for source, dst in [(ROOT / "maintenance/replace.ps1", "maintenance"), (BUILD / "VERSION", "."), (ROOT / "models/llm.json", "models"),
                         (ROOT / "gscript.json", "."), *[(ROOT / "frontend/public" / f, "frontend/public")
                         for f in ("index.html", "app.js", "style.css")]]:
         args.extend(["--add-data", f"{source}:{dst}"])
