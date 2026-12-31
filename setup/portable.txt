@@ -1,4 +1,4 @@
-osuChitsu | Windows x64 ポータブル版
+ENACCHI | Windows x64 ポータブル版
 
 1. ZIP を右クリックして「すべて展開」します。書き込み可能な新しいフォルダを選んでください。
 2. osuChitsu.exe をダブルクリックします。黒い画面は閉じずに残してください。

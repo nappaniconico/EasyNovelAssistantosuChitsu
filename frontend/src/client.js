@@ -9,9 +9,13 @@ async function request(path, data) {
   return res
 }
 
-export async function api(path,data){return (await request(path,data)).json()}
+export async function api(path,data){
+  if(window.osuNotebook)return window.osuNotebook.api(path,data)
+  return (await request(path,data)).json()
+}
 
 export async function generate(data,show){
+  if(window.osuNotebook)return window.osuNotebook.generate(data,show)
   const stream = (await request('generate',data)).body.pipeThrough(new TextDecoderStream())
   let pending='', applied=null, text=''
   for await (const chunk of stream) {

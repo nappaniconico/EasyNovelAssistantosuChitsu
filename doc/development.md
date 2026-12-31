@@ -46,4 +46,5 @@ bash setup/build_linux.sh
 3. EXE を作成する場合は `.\setup\build_react.bat` を実行します。ビルド用の仮想環境は build/release-env に作成します。dist/vX.Y.Z に Windows x64 ポータブル ZIP と SHA256SUMS.txt が出力されます。モデル本体、作品、KoboldCpp は同梱されません。書き込み可能な新しいフォルダで起動確認します。
 4. ビルド末尾の setup/check_release.py が照合、展開、EXE の起動、作品の保存・再起動後の読み込みを一時環境で検証します。フロントエンドのライセンス収集には npm ci 済みの frontend/node_modules が必要です。
 5. Windows で `.\build\release-env\Scripts\python.exe setup\check_update.py` を実行します。展開したコピーで置き換え・再起動と、版の不一致時の自動復旧を検証します。更新検出には vX.Y.Z（プレビューは vX.Y.Z-rc.1 など）のタグ、同名バージョンの osuChitsu-vX.Y.Z-windows-x64.zip と GitHub API の digest が必要です。
-6. 公開対象を main に統合し、pyproject.toml と同じバージョンのタグをそのコミットに付けます。GitHub Releases の本文には RELEASE_NOTES.md を使い、同じ版の Windows ZIP、Linux tar.gz と SHA256SUMS.txt を添付します。単独の EXE、開発環境、ユーザーデータは添付しません。
+6. [Colab 版のビルドと確認](colab.md#開発者向け)を配布用アーカイブの作成前に済ませてください。setup/release.py が同梱済みのノートブックを配布先にコピーしてチェックサムに含めます。
+7. 公開対象を main に統合し、pyproject.toml と同じバージョンのタグをそのコミットに付けます。GitHub Releases の本文には RELEASE_NOTES.md を使い、同じ版の Windows ZIP、Linux tar.gz、osuChitsu.ipynb と SHA256SUMS.txt を添付します。単独の EXE、開発環境、ユーザーデータは添付しません。

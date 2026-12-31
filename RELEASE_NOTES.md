@@ -1,14 +1,20 @@
-# osuChitsu v0.2.0 — Windows / Linux x64
+# ENACCHI v0.3.0 — Windows / Linux x64 / Google Colab
 
-## Linux 版を追加しました
+## Google Colab 版を追加しました
 
-Ubuntu 24.04（WSL2）で動作確認しました。**osuChitsu-v0.2.0-linux-x64.tar.gz** を展開し、フォルダ内で `./osuChitsu` を実行します。ブラウザを自分で開く場合は `./osuChitsu --no-browser` を使います。AI起動時に Linux 用 KoboldCpp を取得します。Windows と同じ作品JSONを利用できます。
+[この版を Colab で開く](https://colab.research.google.com/github/nappaniconico/EasyNovelAssistantosuChitsu/blob/v0.3.0/colab/osuChitsu.ipynb) か、Assets の **osuChitsu.ipynb** を Colab にアップロードしてください。①と②を実行し、「AI接続」からモデルを起動します。PC の Chrome を推奨します。スマホは試験対応です。
+
+生成時は現在の章や設定が Colab に送られます。Google Drive のマウントは不要です。**セルの再実行や終了前には「JSON保存」で作品を端末に保存してください。** 未採用の候補は別途コピーしてください。更新時は新しいノートブックで作品JSONを開きます。
+
+## Linux のダウンロードと起動
+
+Ubuntu 24.04（WSL2）で動作確認しました。**osuChitsu-v0.3.0-linux-x64.tar.gz** を展開し、フォルダ内で `./osuChitsu` を実行します。ブラウザを自分で開く場合は `./osuChitsu --no-browser` を使います。AI起動時に Linux 用 KoboldCpp を取得します。Windows と同じ作品JSONを利用できます。
 
 ## Windows のダウンロードと起動
 
-Assets の **osuChitsu-v0.2.0-windows-x64.zip** をダウンロードし、右クリックから「すべて展開」を選びます。書き込み可能な新しいフォルダに展開し、**osuChitsu.exe** を起動してください。Python・Git・Node.js は不要です。Source code は開発用です。
+Assets の **osuChitsu-v0.3.0-windows-x64.zip** をダウンロードし、右クリックから「すべて展開」を選びます。書き込み可能な新しいフォルダに展開し、**osuChitsu.exe** を起動してください。Python・Git・Node.js は不要です。Source code は開発用です。
 
-本文の編集と保存はそのまま使えます。ローカルAIの初回起動時は KoboldCpp と選択モデルをダウンロードします。ネット接続と数GB以上の空き容量をご用意ください。SHA256SUMS.txt は ZIP の照合用です。
+本文の編集と保存はそのまま使えます。ローカルAIの初回起動時は KoboldCpp と選択モデルをダウンロードします。ネット接続と数GB以上の空き容量をご用意ください。SHA256SUMS.txt は 各配布ファイルの照合用です。
 
 ## Windows ポータブル版の本体更新
 

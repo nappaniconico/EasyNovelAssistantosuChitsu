@@ -2,7 +2,8 @@
   "private": true,
   "scripts": {
     "build": "esbuild src/app.jsx --bundle --minify --legal-comments=eof --outfile=public/app.js",
-    "test": "node smoke.cjs"
+    "test": "node smoke.cjs",
+    "test:colab": "node colab-smoke.cjs"
   },
   "dependencies": {
     "lucide-react": "1.49.0",

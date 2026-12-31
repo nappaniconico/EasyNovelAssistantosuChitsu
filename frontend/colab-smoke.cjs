@@ -1,0 +1,95 @@
+// Playwright integration test for the exact HTML emitted by tests/colab_inference.py.
+const {chromium}=require('playwright')
+const {pathToFileURL}=require('node:url')
+const fs=require('node:fs/promises')
+const assert=require('node:assert/strict')
+
+async function main(){
+  const browser=await chromium.launch({channel:process.platform==='win32'?'chrome':undefined})
+  try{
+    const page=await browser.newPage({viewport:{width:1200,height:850}})
+    page.setDefaultTimeout(6500)
+    const errors=[], calls=[]
+    let startupPolls=0
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
+    await page.exposeFunction('invoke',async (name,[path,data])=>{
+      assert.match(name,/^osuchitsu\./)
+      calls.push([path,data])
+      let value
+      if(path==='poll'){
+        if(data==='runtime/start'&&startupPolls++<2)return {data:{'application/json':{value:{progress:'ウォームアップ中（初回の試運転）'}}}}
+        value={done:true,result:data==='runtime/start'?{message:'接続済み',installed:'test'}:{text:'候補',applied:[]}}
+      }else value=path
+      return {data:{'application/json':{value}}}
+    })
+    await page.addInitScript(()=>{window.google={colab:{kernel:{invokeFunction:window.invoke}}}})
+    await page.goto(pathToFileURL('../build/colab-test.html').href)
+    await page.addStyleTag({content:'body, input, textarea, select, label, h3, button, pre {color:#e4e4e4} body {color-scheme:dark}'})
+    const field=name=>page.getByLabel(name,{exact:true})
+    const click=name=>page.getByRole('button',{name,exact:true}).click()
+    await field('本文').fill('送信対象外の章')
+    await click('章を追加')
+    await field('本文').fill('森の中')
+    await click('人物・世界')
+    await click('設定を追加')
+    await field('名前').fill('別人')
+    await field('設定').fill('無関係の設定')
+    assert.deepEqual(calls,[])
+    await click('接続')
+    assert.equal(await field('実行ファイル').count(),0)
+    await click('起動')
+    await page.getByRole('status').filter({hasText:/ウォームアップ中.*開始から [1-9] 秒/}).waitFor()
+    await click('続きを生成')
+    await field('候補の編集').waitFor()
+    assert.equal(await field('候補の編集').inputValue(),'候補')
+    await click('ファイル')
+    for(const selector of ['.chapterName','.paper textarea','.draft textarea','.draft select','.tools h3','.tools label','.tools fieldset button:not(.primary)']){
+      assert.equal(await page.locator(selector).first().evaluate(el=>getComputedStyle(el).color),'rgb(32, 54, 48)',selector)
+    }
+    assert.equal(await page.locator('.draft textarea').evaluate(el=>getComputedStyle(el).fontSize),'16px')
+    assert.equal(await page.locator('.draft .primary').evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)')
+    assert(!JSON.stringify(calls).includes('送信対象外の章'))
+    assert(!JSON.stringify(calls).includes('無関係の設定'))
+    assert.equal(calls.find(([p])=>p==='generate')[1].body,'森の中')
+    await click('採用')
+    const download=page.waitForEvent('download')
+    await click('JSON保存')
+    const file=await (await download).path()
+    const book=JSON.parse(await fs.readFile(file,'utf8'))
+    assert.equal(book.project.chapters[1][1],'森の中候補')
+    assert.equal(book.project.lore[0][3],'無関係の設定')
+    const count=calls.length
+    await click('新しい作品')
+    await click('ファイル')
+    await field('JSONを別作品として開く').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(book))})
+    await page.waitForFunction(()=>document.querySelector('[aria-label="本文"]').value==='森の中候補')
+    assert.equal(count,calls.length)
+    await page.addInitScript(()=>Object.defineProperty(window,'indexedDB',{value:undefined}))
+    await page.reload()
+    await page.getByText('画面内のみ').waitFor()
+    await field('本文').fill('切断時の退避')
+    await page.evaluate(()=>{window.google.colab.kernel.invokeFunction=async()=>{throw Error('offline')}})
+    await click('接続')
+    await click('起動')
+    await page.getByText(/Colabとの通信が途切れました/).waitFor()
+    const backup=page.waitForEvent('download')
+    await click('JSON保存')
+    const restored=JSON.parse(await fs.readFile(await (await backup).path(),'utf8'))
+    assert.equal(restored.project.chapters[0][1],'切断時の退避')
+    const mobile=await browser.newPage({viewport:{width:360,height:740},hasTouch:true})
+    mobile.setDefaultTimeout(8000)
+    mobile.on('pageerror',e=>errors.push(e.message))
+    await mobile.addInitScript(()=>Object.defineProperty(window,'indexedDB',{value:{open:()=>({})}}))
+    await mobile.goto(page.url())
+    assert.equal(await mobile.locator('.app').count(),0)
+    await mobile.locator('#osu-open').tap()
+    await mobile.getByText('画面内のみ').waitFor()
+    await mobile.getByLabel('本文',{exact:true}).fill('スマホで入力')
+    await mobile.getByRole('button',{name:'執筆ツール'}).tap()
+    await mobile.getByText('ファイル',{exact:true}).tap()
+    assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    assert.deepEqual(errors,[])
+    console.log('Notebook UI, scoped generation, local JSON round-trip passed')
+  }finally{await browser.close()}
+}
+main().catch(error=>{console.error(error);process.exitCode=1})

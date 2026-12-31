@@ -47,7 +47,7 @@ def main():
                 temp = marker.with_suffix(".tmp")
                 temp.write_text(os.environ["OSU_VERSION"], encoding="ascii")
                 temp.replace(marker)
-            print(f"osuChitsu  {url}", flush=True)
+            print(f"ENACCHI  {url}", flush=True)
             if "--no-browser" not in sys.argv:
                 webbrowser.open(url)
 

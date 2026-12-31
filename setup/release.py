@@ -81,6 +81,9 @@ def package():
             bundle.writestr(NAME + "/THIRD-PARTY-NOTICES.txt", licenses)
     checksum = hashlib.sha256(path.read_bytes()).hexdigest()
     assets = [OUT / f"osuChitsu-v{VERSION}-{suffix}" for suffix in ("windows-x64.zip", "linux-x64.tar.gz")]
+    notebook = OUT / "osuChitsu.ipynb"
+    notebook.write_bytes((ROOT / "colab" / notebook.name).read_bytes())
+    assets.append(notebook)
     (OUT / "SHA256SUMS.txt").write_text("".join(
         f"{hashlib.sha256(asset.read_bytes()).hexdigest()}  {asset.name}\n" for asset in assets if asset.is_file()
     ), encoding="ascii", newline="\n")

@@ -229,9 +229,9 @@ def stream(draft: Draft):
     return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
-def report(done, total):
+def report(done, total, label="ファイル"):
     global progress
-    progress = f"取得中　{done/total:.0%}　{done/1048576:.0f} / {total/1048576:.0f} MiB"
+    progress = f"{label}を取得中　{done/total:.0%}　{done/1048576:.0f} / {total/1048576:.0f} MiB"
 
 
 @app.get("/api/progress")
@@ -250,15 +250,18 @@ def start(engine):
         if runtime._proc and runtime._proc.poll() is None:
             raise ValueError("起動済みです。切り替えるには先に停止してください")
         if not Path(exe).exists():
-            kobold.install(report)
+            progress = "KoboldCpp の配布情報を確認中"
+            kobold.install(lambda done, total: report(done, total, "KoboldCpp"))
         model = runtime.models[engine.model]
         progress = "モデルを確認中"
-        ensure_model(model, report)
+        ensure_model(model, lambda done, total: report(done, total, "モデル"))
         runtime.start(exe, engine.model, engine.layers, port, engine.context)
-    progress = "モデルを読み込んでいます"
+    progress = "外部サーバーに接続中"
     deadline = time.monotonic() + (300 if engine.exe.strip() else 10)
     import requests
     while time.monotonic() < deadline:
+        if engine.exe.strip():
+            progress = runtime.startup_stage
         if engine.exe.strip() and runtime._proc.poll() is not None:
             raise ValueError("KoboldCppが終了しました。設定やメモリ容量を確認してください")
         try:
@@ -266,6 +269,7 @@ def start(engine):
             response.raise_for_status()
             name = response.json().get("result")
             if name:
+                runtime.startup_stage = ""
                 return f"接続済み　{name}"
         except (requests.RequestException, ValueError):
             pass

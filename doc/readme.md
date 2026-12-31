@@ -1,5 +1,6 @@
-# osuChitsu ドキュメント
+# ENACCHI ドキュメント
 
+- [Google Colab 版](colab.md)
 - [初めての方へ](../README.md)
 - [導入・更新・作品移行](installation.md)
 - [執筆・生成・保存](usage.md)
