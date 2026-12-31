@@ -25,9 +25,27 @@ class KoboldCppConfig:
     kobold_path="koboldcpp"
 
 
-def _launch_server(cmd):
+def startup_stage(line):
+    text = line.lower()
+    if "starting kobold api" in text or "load text model ok: true" in text:
+        return "モデル読込完了・接続を確認中"
+    if any(key in text for key in ("warming up", "warmup", "warm-up", "warm up")):
+        return "ウォームアップ中（初回の試運転）"
+    if "llama_kv_cache:" in text or "sched_reserve:" in text:
+        return "生成用メモリを確保中"
+    if "load_tensors:" in text:
+        return "モデルの重みをメモリに読込中"
+    if "loading text model" in text or "llama_model_loader:" in text:
+        return "モデルファイルを読込中"
+    if "initializing dynamic library" in text or "ggml_cuda_init:" in text:
+        return "推論ライブラリを初期化中"
+    return None
+
+
+def _launch_server(cmd, *, capture=False):
+    output = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT) if capture else {}
     if os.name == "nt":
-        return subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        return subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP, **output)
     env = os.environ.copy()
     if getattr(sys, "frozen", False):
         # The PyInstaller bootloader prepends its private libraries to the search path.
@@ -37,7 +55,7 @@ def _launch_server(cmd):
         else:
             env.pop("LD_LIBRARY_PATH", None)
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    return subprocess.Popen(cmd, start_new_session=True, env=env)
+    return subprocess.Popen(cmd, start_new_session=True, env=env, **output)
 
 
 def _stop_server(proc):
@@ -78,6 +96,7 @@ class KoboldCppBackend:
         self.config = config
         self._proc: Optional[subprocess.Popen] = None
         self.comp_proc: Optional[subprocess.Popen] = None
+        self.startup_stage = ""
         self.not_first_gen=False
         self.ssc=SimpleStringCipher("my-password")
         self.models = {}
@@ -244,7 +263,22 @@ class KoboldCppBackend:
                 pass
 
     # ---- Optional: start/stop koboldcpp process ----
-    def start(self, koboldcpp_exe: str, model_path: str, layers: int = 40, port: int = 5001,context_length: int = 2048) :
+    def _read_output(self, proc, echo):
+        # Drain the pipe even after startup. Send only fixed labels to the editor.
+        with proc.stdout as stream:
+            for raw in stream:
+                line = raw.decode("utf8", errors="replace")
+                if self._proc is proc and self.startup_stage:
+                    stage = startup_stage(line)
+                    if stage:
+                        self.startup_stage = stage
+                if echo:
+                    try:
+                        print(line, end="", flush=True)
+                    except (OSError, ValueError):
+                        echo = False
+
+    def start(self, koboldcpp_exe: str, model_path: str, layers: int = 40, port: int = 5001,context_length: int = 2048, *, echo=True):
         """
         koboldcpp をプロセス起動したい場合用（任意）。
         koboldcpp_exe: koboldcpp の実行ファイルパス（例: ./koboldcpp.exe や ./koboldcpp）
@@ -261,7 +295,9 @@ class KoboldCppBackend:
             "--gpulayers", str(layers),
             "--contextsize", str(context_length)
         ]
-        self._proc = _launch_server(cmd)
+        self.startup_stage = "KoboldCpp を起動中（実行環境を準備）"
+        self._proc = _launch_server(cmd, capture=True)
+        threading.Thread(target=self._read_output, args=(self._proc, echo), daemon=True).start()
         self.not_first_gen=False
 
         # 起動待ち（雑に少し待つ）

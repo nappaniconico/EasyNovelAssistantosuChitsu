@@ -1,4 +1,4 @@
-# osuChitsu
+# ENACCHI ・ EasyNovelAssistantosuChitsu
 
 Windows 10 / 11 と Linux x86_64（Ubuntu 24.04 で検証）で動く小説執筆アプリです。ブラウザで章や登場人物を管理し、KoboldCpp を使って続きや書き直しの候補を作れます。**本文の編集と保存は、AIを起動する前から使えます。**
 
@@ -12,6 +12,14 @@ Easy Novel Assistant に着想を得て独立開発しました。現行版は R
 | Windows x64 で初めて導入する、Git で更新したい | 下のワンステップ導入 |
 | Linux x86_64 で使いたい | 配布用の linux-x64.tar.gz またはソース版の bash launch.sh |
 | Windows で手元にソース版がある | 同じフォルダの `launch.bat` を起動。再インストールは不要 |
+
+## Google Colab 版
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/nappaniconico/EasyNovelAssistantosuChitsu/blob/main/colab/osuChitsu.ipynb)
+
+ボタンから最新版を開き、①と②を順に実行します。PC の Chrome を推奨します。スマホは試験対応です。生成時には現在の章や設定を Colab に送信します。
+
+ボタンで開けない場合は [osuChitsu.ipynb](colab/osuChitsu.ipynb) をダウンロードして Colab にアップロードしてください。スマホでは②の出力にある「執筆画面を開く」をタップします。アプリの公開URLや Google Drive のマウントは不要です。**セルを再実行する前に「JSON保存」で作品を端末に保存してください。** [動作確認とデータの扱い](doc/colab.md)
 
 ## Linux 版
 
@@ -38,6 +46,8 @@ Releases の Assets でファイル名が `-windows-x64.zip` で終わるもの�
 ## Windows ポータブル版の更新
 
 v0.1.1 以降は「接続」→「本体の更新を確認」でリリース内容を確認し、更新して再起動できます。v0.1.0 からは初回のみ [手動更新](doc/installation.md) が必要です。
+
+AI起動時は処理内容と経過秒数を表示します。ウォームアップはKoboldCppのログで確認できた場合に表示します。
 
 ## 最初の一作
 
