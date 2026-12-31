@@ -1,4 +1,4 @@
-# osuChitsu v0.3.0 — Windows / Linux x64 / Google Colab
+# ENACCHI v0.3.0 — Windows / Linux x64 / Google Colab
 
 ## Google Colab 版を追加しました
 

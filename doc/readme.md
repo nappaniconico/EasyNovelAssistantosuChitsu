@@ -1,4 +1,4 @@
-# osuChitsu ドキュメント
+# ENACCHI ドキュメント
 
 - [Google Colab 版](colab.md)
 - [初めての方へ](../README.md)

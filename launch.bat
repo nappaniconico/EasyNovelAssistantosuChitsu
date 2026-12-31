@@ -2,7 +2,7 @@
 setlocal
 chcp 65001 >nul
 pushd "%~dp0" || exit /b 1
-echo osuChitsu - Starting...
+echo ENACCHI - Starting...
 set "PY=.venv\Scripts\python.exe"
 if exist "%PY%" (
   "%PY%" -c "import fastapi,uvicorn,requests" >nul 2>&1 && goto launch
