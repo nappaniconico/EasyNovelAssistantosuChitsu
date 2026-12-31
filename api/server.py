@@ -15,7 +15,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import KoboldCppBackend, KoboldCppConfig
 import git_controll
-from maintenance import kobold
+from maintenance import kobold, portable
+import os
 from maintenance.downloads import ensure_model
 from novel.projects import Projects, blank
 from novel.writing import Target, generate
@@ -60,9 +61,15 @@ class Engine(BaseModel):
         exe = self.exe.strip() or "koboldcpp"
         if exe in ("koboldcpp", "koboldcpp.exe"):
             exe = str(kobold.TARGET.resolve())
-        elif (not Path(exe).is_file() or not Path(exe).name.lower().startswith("koboldcpp")
-              or Path(exe).suffix.lower() != ".exe"):
-            raise ValueError("KoboldCppの実行ファイルを指定してください")
+        else:
+            path = Path(exe).expanduser()
+            if not path.is_file() or not path.name.lower().startswith("koboldcpp"):
+                raise ValueError("KoboldCppの実行ファイルを指定してください")
+            if os.name == "nt" and path.suffix.lower() != ".exe":
+                raise ValueError("Windows用のKoboldCppを指定してください")
+            exe = str(path.resolve())
+        if self.exe.strip() and os.name != "nt" and Path(exe).exists() and not os.access(exe, os.X_OK):
+            raise ValueError(f"実行権限がありません。chmod +x で実行可能にしてください　{exe}")
         runtime.config.kobold_path = exe
         runtime.config.base_url = self.url.rstrip("/")
         return exe, parsed.port or 5001
@@ -125,7 +132,61 @@ def init():
     project = store.read(titles[0][1]) if titles else store.save(blank())
     return dict(project=project, titles=titles or store.titles(), models=runtime.models,
                 version=startup_version, installed=kobold.installed(), blank=blank(),
-                portable=getattr(sys, "frozen", False))
+                portable=getattr(sys, "frozen", False),
+                linux=sys.platform.startswith("linux"),
+                updates=portable.settings() if portable.available() else None,
+                rolled_back=os.environ.get("OSU_ROLLBACK") == "1")
+
+
+class UpdateSettings(BaseModel):
+    automatic: bool
+    preview: bool
+
+
+class UpdateRequest(BaseModel):
+    tag: str
+    digest: str
+
+
+def require_portable():
+    if not portable.available():
+        raise HTTPException(404, "Windows ポータブル版専用です")
+
+
+@app.post("/api/portable/settings")
+def update_settings(prefs: UpdateSettings):
+    require_portable()
+    portable.write_json(portable.PREFS, prefs.model_dump())
+    return prefs
+
+
+@app.get("/api/portable/check")
+def check_portable():
+    require_portable()
+    try:
+        return portable.latest()
+    except Exception as exc:
+        raise HTTPException(502, f"更新を確認できません　{exc}") from exc
+
+
+@app.post("/api/portable/install")
+def update_portable(data: UpdateRequest):
+    global progress
+    require_portable()
+    if not busy.acquire(blocking=False):
+        raise HTTPException(409, "処理が終わってから操作してください")
+    try:
+        progress = "更新を確認中…"
+        if any(p and p.poll() is None for p in (runtime._proc, runtime.comp_proc)):
+            raise ValueError("更新の前にKoboldCppを停止してください")
+        portable.prepare(data.tag, data.digest, report)
+        app.state.server.should_exit = True
+        return {"message": "更新後に自動で再起動します。このタブを閉じてください。"}
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+    finally:
+        progress = ""
+        busy.release()
 
 
 @app.get("/api/projects/{key}")
@@ -168,9 +229,9 @@ def stream(draft: Draft):
     return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
-def report(done, total):
+def report(done, total, label="ファイル"):
     global progress
-    progress = f"取得中　{done/total:.0%}　{done/1048576:.0f} / {total/1048576:.0f} MiB"
+    progress = f"{label}を取得中　{done/total:.0%}　{done/1048576:.0f} / {total/1048576:.0f} MiB"
 
 
 @app.get("/api/progress")
@@ -182,20 +243,25 @@ def start(engine):
     global progress
     exe, port = engine.configure()
     if engine.exe.strip():
+        if runtime.config.base_url not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+            raise ValueError("ローカル起動には http://127.0.0.1:5001 などを指定してください。外部接続は実行ファイル欄を空にします")
         if engine.model not in runtime.models:
             raise ValueError("モデルを選択してください")
         if runtime._proc and runtime._proc.poll() is None:
             raise ValueError("起動済みです。切り替えるには先に停止してください")
         if not Path(exe).exists():
-            kobold.install(report)
+            progress = "KoboldCpp の配布情報を確認中"
+            kobold.install(lambda done, total: report(done, total, "KoboldCpp"))
         model = runtime.models[engine.model]
         progress = "モデルを確認中"
-        ensure_model(model, report)
+        ensure_model(model, lambda done, total: report(done, total, "モデル"))
         runtime.start(exe, engine.model, engine.layers, port, engine.context)
-    progress = "モデルを読み込んでいます"
+    progress = "外部サーバーに接続中"
     deadline = time.monotonic() + (300 if engine.exe.strip() else 10)
     import requests
     while time.monotonic() < deadline:
+        if engine.exe.strip():
+            progress = runtime.startup_stage
         if engine.exe.strip() and runtime._proc.poll() is not None:
             raise ValueError("KoboldCppが終了しました。設定やメモリ容量を確認してください")
         try:
@@ -203,6 +269,7 @@ def start(engine):
             response.raise_for_status()
             name = response.json().get("result")
             if name:
+                runtime.startup_stage = ""
                 return f"接続済み　{name}"
         except (requests.RequestException, ValueError):
             pass
@@ -218,7 +285,7 @@ def command(action: Literal["start", "stop", "check", "install", "git", "update"
         raise HTTPException(409, "処理が終わってから操作してください")
     try:
         if action in ("update", "git") and getattr(sys, "frozen", False):
-            raise ValueError("ポータブル版は配布ファイルを入れ替えて更新してください")
+            raise ValueError("ポータブル版の「本体の更新を確認」を使用してください")
         if action == "start":
             message = start(engine)
         elif action == "stop":

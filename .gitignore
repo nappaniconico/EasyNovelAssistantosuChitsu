@@ -22,3 +22,7 @@ koboldcpp.version.*
 /koboldcpp.new*
 /koboldcpp.bak*
 node_modules/
+.venv-linux/
+/koboldcpp.*.part*
+/models/.bundled.json
+/update-settings.json

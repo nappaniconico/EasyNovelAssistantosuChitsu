@@ -4,7 +4,8 @@ const assert=require('node:assert/strict')
 const readline=require('node:readline')
 
 async function main(){
-  const server=spawn('.venv/Scripts/python.exe',['-u','tests/react_fixture.py'],{cwd:'..',stdio:['ignore','pipe','inherit']})
+  const python=process.platform==='win32'?'.venv/Scripts/python.exe':process.env.PYTHON||'.venv-linux/bin/python'
+  const server=spawn(python,['-u','tests/react_fixture.py'],{cwd:'..',stdio:['ignore','pipe','inherit']})
   let browser
   try{
     const url=await new Promise((resolve,reject)=>{
@@ -12,7 +13,7 @@ async function main(){
       server.once('exit',code=>reject(Error('Server stopped '+code)))
       readline.createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('URL '))resolve(line.slice(4))})
     })
-    browser=await chromium.launch({channel:'chrome',headless:true})
+    browser=await chromium.launch({channel:process.platform==='win32'?'chrome':undefined,headless:true})
     const page=await browser.newPage({viewport:{width:1380,height:850}})
     page.setDefaultTimeout(8000)
     const errors=[]
@@ -140,6 +141,24 @@ async function main(){
     await page.waitForFunction(()=>document.querySelector('[aria-label="本文"]').value==='次の章候補【一】')
     await click('接続')
     await field('モデル').waitFor()
+    await page.route('**/api/init',async route=>{
+      const res=await route.fetch()
+      await route.fulfill({json:{...await res.json(),portable:true,updates:{automatic:true,preview:false}}})
+    })
+    await page.route('**/api/portable/check',route=>route.fulfill({json:{
+      tag:'v0.2.0',notes:'テスト用の変更内容',size:1048576,digest:'test'}}))
+    await page.route('**/api/portable/settings',route=>route.fulfill({json:route.request().postDataJSON()}))
+    await page.reload()
+    await page.getByText(/v0.2.0 を利用できます/).waitFor()
+    await click('閉じる')
+    await click('接続')
+    await page.getByText('テスト用の変更内容').waitFor()
+    await field('プレリリースも含める').check()
+    await page.getByText('テスト用の変更内容').waitFor({state:'hidden'})
+    await click('本体の更新を確認')
+    await click('閉じる')
+    page.once('dialog',dialog=>dialog.dismiss())
+    await click('更新して再起動')
     await page.setViewportSize({width:390,height:790})
     await page.waitForTimeout(300)
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))

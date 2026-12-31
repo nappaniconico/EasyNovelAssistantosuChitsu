@@ -1,6 +1,6 @@
 import React,{useRef,useState} from 'react'
 import {Plus,Trash2,Upload,Download,Power,Play,Square} from 'lucide-react'
-import {api,download,legacy,archive,decodeBook} from './client'
+import {api,download,legacy,decodeBook} from './client'
 
 const sliderHelp={
   temperature:'次の語の選び方に変化をつけます。低いほど定番の表現を選びやすく、高いほど意外な表現も出やすくなります。',
@@ -85,7 +85,27 @@ function LoreEditor({rows,edit}){
   </>
 }
 
-export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,
+function PortableUpdates({updater,run}){
+  const {prefs,changePrefs,checking,checkUpdate,release}=updater
+  return <section className="appUpdate">
+    <h3>本体の更新</h3>
+    <label className="row"><input type="checkbox" disabled={checking} checked={prefs.automatic}
+      onChange={e=>changePrefs({automatic:e.target.checked})}/>起動時にGitHubで更新を確認</label>
+    <label className="row"><input type="checkbox" disabled={checking} checked={prefs.preview}
+      onChange={e=>changePrefs({preview:e.target.checked})}/>プレリリースも含める</label>
+    <button disabled={checking} onClick={()=>checkUpdate()}>{checking?'確認中…':'本体の更新を確認'}</button>
+    {release&&<>
+      <strong>{release.tag}　{(release.size/1048576).toFixed(1)} MB</strong>
+      <details open><summary>リリースノート</summary>
+        <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:'28vh',overflow:'auto',font:'inherit'}}>{release.notes||'説明はありません'}</pre>
+      </details>
+      <p>KoboldCppを停止してから更新してください。旧版はEXEの隣に保存します。</p>
+      <button disabled={checking} className="primary" onClick={()=>run('portable')}>更新して再起動</button>
+    </>}
+  </section>
+}
+
+export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure,info,run,installed,updater,exportBook,
                        rules,setRules,replace,setReplace,notify,histories,loadBook}){
   const [key,setKey]=useState(''),[words,setWords]=useState('')
   const [allChapters,setAllChapters]=useState(false)
@@ -99,6 +119,7 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
   }
   if(tab==='構成')return <>
     <h3>作品の設定</h3>
+    {info.colab&&<p>Colab 版です。セルの再実行・終了前に必ず「JSON保存」で端末にダウンロードしてください。</p>}
     {field('タイトル','title',0,'作品名を入力')}
     {field('ジャンル','genre',0,'例：現代ファンタジー')}
     {field('登場人物','characters',4,'名前、性格、口調など')}
@@ -137,7 +158,8 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
     </>}
   </>
   if(tab==='KoboldCpp')return <>
-    <h3>KoboldCpp</h3>
+    <h3>{info.colab?'Colab でAIを起動':'KoboldCpp'}</h3>
+    {info.colab&&<p>生成時は現在の章・構成・適用する人物や世界の設定を Colab に送ります。Google Drive は使用しません。</p>}
     <p>モデルを選び「起動」を押してください。初回はモデルと実行ファイルを自動取得します。</p>
     <label>モデル<select aria-label="モデル" value={engine.model} onChange={e=>configure({model:e.target.value,layers:-1})}>
       <option value="">モデルを選択</option>{Object.keys(info.models).map(m=><option key={m}>{m}</option>)}
@@ -145,17 +167,21 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
     <div className="row"><button className="primary" onClick={()=>run('start')}><Play/>{engine.exe?'起動':'接続'}</button><button onClick={()=>run('stop')}><Square/>停止</button></div>
     {slider('GPUレイヤー','layers',-1,model?.max_gpu_layer||0,1,true)}
     {slider('コンテキスト長','context',2048,262144,2048,true)}
+    {info.colab?<p>最初は動作確認用モデルをお試しください。CPU 使用時は GPU レイヤーを 0 にします。</p>:<>
     <p>メモリ不足の場合は両方の値を下げてください。外部起動時は実行ファイル欄を空にします。</p>
     <Field label="実行ファイル" value={engine.exe} onChange={exe=>configure({exe})}/>
     <Field label="接続先 URL" value={engine.url} onChange={url=>configure({url})}/>
     <h3>バージョン管理</h3><p>同梱版　{installed}</p>
     <div className="row"><button onClick={()=>run('check')}>最新版を確認</button><button onClick={()=>run('install')}>同梱版を更新</button></div>
     <p>本体　{info.version}</p>
+    {info.linux&&info.portable&&<p>Linux版の本体更新は配布用tar.gzを展開し、終了後に実行ファイルを入れ替えてください。</p>}
+    {info.portable&&updater.prefs&&<PortableUpdates updater={updater} run={run}/>}
     {!info.portable&&<div className="row"><button onClick={()=>run('git')}>更新を確認</button><button onClick={()=>run('update')}>本体を更新</button></div>}
+    </>}
   </>
   return <>
     <h3>書き出し</h3>
-    <button className="primary" onClick={()=>download((p.title||'作品')+'.osuchitsu.json',archive(p,params,engine,mode,replace,rules,histories))}><Download/>作品JSON保存（推奨）</button>
+    <button className="primary" onClick={exportBook}><Download/>作品JSON保存（推奨）</button>
     <p>全章、人物・世界、生成設定、モデル設定、自作の変換ルール、作品を開いてからの各章の採用履歴を保存します。接続先と実行ファイルのパスは含みません。</p>
     <label>テキストの範囲<select aria-label="テキストの範囲" value={allChapters?'all':'current'} onChange={e=>setAllChapters(e.target.value==='all')}>
       <option value="current">現在の章（本文のみ）</option><option value="all">全章（章タイトル付き）</option>
@@ -169,7 +195,8 @@ export function Tools({tab,p,edit,params,setParams,mode,setMode,engine,configure
     <h3>読み込み</h3>
     <p>新旧の形式を自動判別します。ファイルに含まれる生成設定も反映されます。</p>
     <UploadFile label="JSONを別作品として開く" load={data=>loadBook(decodeBook(data,info.models))} notify={notify}/>
+    {info.colab?<p>JSON保存後、「接続」でAIを停止し、Colabのランタイムを切断してください。</p>:<>
     <h3>終了</h3>
-    <button onClick={()=>run('exit')}><Power/>保存して終了</button>
+    <button onClick={()=>run('exit')}><Power/>保存して終了</button></>}
   </>
 }

@@ -1,0 +1,33 @@
+/* The output frame can inherit light text from Colab's dark theme. */
+body { margin: 0; }
+#root {
+  color-scheme: only light;
+  --ink: #203630;
+  --muted: #475e55;
+  color: var(--ink);
+  background: #f7f8f4;
+  font: 15px/1.6 "Yu Gothic UI", Meiryo, sans-serif;
+}
+#root .app { height: 780px; color: var(--ink); }
+#root :is(h3, label, fieldset, input, textarea, select, option, pre, .btn),
+#root button:not(.primary):not(.chapter):not(.new):not(nav button):not([role=status] button) {
+  color: var(--ink);
+}
+#root :is(input, textarea, select, button) { -webkit-text-fill-color: currentColor; }
+#root :is(input, textarea)::placeholder {
+  color: #596d64;
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+}
+#root .draft :is(textarea, pre, .compare button) { font-size: 16px; line-height: 1.85; }
+#root :is(p, label, .saved, .crumb, footer) { font-size: 14px; }
+#root nav button { color: var(--muted); font-size: 12px; }
+#root nav button.selected { color: var(--accent); }
+#root button.primary, #root [role=status] button { color: white; }
+#root .parameter input[type=number] { color: var(--accent); }
+
+@media (max-width: 720px), (pointer: coarse) {
+  #root .app { height: 560px; }
+  #root :is(input, textarea, select) { font-size: 16px; }
+  #root .saved { font-size: 11px; }
+}

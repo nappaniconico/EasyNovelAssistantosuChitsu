@@ -8,7 +8,11 @@ import tomllib
 
 
 def git(*args):
-    exe = shutil.which("git") or "temp_git/PortableGit/cmd/git.exe"
+    exe = shutil.which("git")
+    if not exe:
+        if os.name != "nt":
+            raise RuntimeError("Git が見つかりません。Git を導入してください")
+        exe = "temp_git/PortableGit/cmd/git.exe"
     result = subprocess.run([exe, *args], capture_output=True, timeout=120,
                             env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
                             encoding="utf8", errors="replace")

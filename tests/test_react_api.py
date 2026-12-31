@@ -1,4 +1,6 @@
+import os
 import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +17,16 @@ class ReactTest(unittest.TestCase):
         self.addCleanup(store.stop)
         self.client = TestClient(server.app, base_url="http://127.0.0.1",
                                  headers={"x-editor": "local"})
+
+    def test_portable_only(self):
+        self.assertEqual(self.client.get("/api/portable/check").status_code, 404)
+        with patch.object(server.portable, "available", return_value=True), patch.object(
+                server.portable, "PREFS", server.store.root / "settings-test.json"):
+            prefs = {"automatic": True, "preview": False}
+            self.assertEqual(self.client.post("/api/portable/settings", json=prefs).json(), prefs)
+            self.assertEqual(server.portable.settings(), prefs)
+            with patch.object(server.portable, "latest", return_value=None):
+                self.assertIsNone(self.client.get("/api/portable/check").json())
 
     def test_project(self):
         data = self.client.get("/api/init").json()
@@ -33,6 +45,18 @@ class ReactTest(unittest.TestCase):
         converted = self.client.post("/api/script/export", json=rules).json()
         self.assertNotEqual(converted, rules)
         self.assertEqual(self.client.post("/api/script/import", json=converted).json(), rules)
+
+    @unittest.skipUnless(os.name == "posix", "Linux executable permissions")
+    def test_unix_engine(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe = Path(folder) / "koboldcpp-linux-x64"
+            exe.touch(0o600)
+            engine = server.Engine(exe=str(exe))
+            with self.assertRaisesRegex(ValueError, "実行権限"):
+                engine.configure()
+            exe.chmod(0o755)
+            with patch.object(server.runtime, "config"):
+                self.assertEqual(engine.configure(), (str(exe), 5001))
 
     def test_external(self):
         with patch.object(server, "ensure_model") as download, patch("requests.get") as get:

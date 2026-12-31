@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional,  Iterator
 import os
 import threading
 import signal
+import sys
 import requests
 from pathlib import Path
 from maintenance.downloads import ensure_model, model_path as gguf_path
@@ -24,6 +25,65 @@ class KoboldCppConfig:
     kobold_path="koboldcpp"
 
 
+def startup_stage(line):
+    text = line.lower()
+    if "starting kobold api" in text or "load text model ok: true" in text:
+        return "モデル読込完了・接続を確認中"
+    if any(key in text for key in ("warming up", "warmup", "warm-up", "warm up")):
+        return "ウォームアップ中（初回の試運転）"
+    if "llama_kv_cache:" in text or "sched_reserve:" in text:
+        return "生成用メモリを確保中"
+    if "load_tensors:" in text:
+        return "モデルの重みをメモリに読込中"
+    if "loading text model" in text or "llama_model_loader:" in text:
+        return "モデルファイルを読込中"
+    if "initializing dynamic library" in text or "ggml_cuda_init:" in text:
+        return "推論ライブラリを初期化中"
+    return None
+
+
+def _launch_server(cmd, *, capture=False):
+    output = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT) if capture else {}
+    if os.name == "nt":
+        return subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP, **output)
+    env = os.environ.copy()
+    if getattr(sys, "frozen", False):
+        # The PyInstaller bootloader prepends its private libraries to the search path.
+        original = env.get("LD_LIBRARY_PATH_ORIG")
+        if original:
+            env["LD_LIBRARY_PATH"] = original
+        else:
+            env.pop("LD_LIBRARY_PATH", None)
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return subprocess.Popen(cmd, start_new_session=True, env=env, **output)
+
+
+def _stop_server(proc):
+    if not proc or proc.poll() is not None:
+        return
+    if os.name == "nt":
+        try:
+            proc.send_signal(signal.CTRL_BREAK_EVENT)
+        except OSError:
+            proc.terminate()
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            proc.kill()
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        proc.wait(timeout=5)
+
+
 class KoboldCppBackend:
     """
     KoboldCpp の HTTP API を叩くバックエンド。
@@ -36,6 +96,7 @@ class KoboldCppBackend:
         self.config = config
         self._proc: Optional[subprocess.Popen] = None
         self.comp_proc: Optional[subprocess.Popen] = None
+        self.startup_stage = ""
         self.not_first_gen=False
         self.ssc=SimpleStringCipher("my-password")
         self.models = {}
@@ -202,7 +263,22 @@ class KoboldCppBackend:
                 pass
 
     # ---- Optional: start/stop koboldcpp process ----
-    def start(self, koboldcpp_exe: str, model_path: str, layers: int = 40, port: int = 5001,context_length: int = 2048) :
+    def _read_output(self, proc, echo):
+        # Drain the pipe even after startup. Send only fixed labels to the editor.
+        with proc.stdout as stream:
+            for raw in stream:
+                line = raw.decode("utf8", errors="replace")
+                if self._proc is proc and self.startup_stage:
+                    stage = startup_stage(line)
+                    if stage:
+                        self.startup_stage = stage
+                if echo:
+                    try:
+                        print(line, end="", flush=True)
+                    except (OSError, ValueError):
+                        echo = False
+
+    def start(self, koboldcpp_exe: str, model_path: str, layers: int = 40, port: int = 5001,context_length: int = 2048, *, echo=True):
         """
         koboldcpp をプロセス起動したい場合用（任意）。
         koboldcpp_exe: koboldcpp の実行ファイルパス（例: ./koboldcpp.exe や ./koboldcpp）
@@ -214,15 +290,14 @@ class KoboldCppBackend:
         cmd = [
             koboldcpp_exe,
             "--model", str(gguf_path(self.models[model_path]["urls"][0])),
+            "--host", "127.0.0.1",
             "--port", str(port),
             "--gpulayers", str(layers),
             "--contextsize", str(context_length)
         ]
-        # 環境によって引数が違うので、必要ならここを調整してください
-        self._proc = subprocess.Popen(cmd,
-        text=True,
-        bufsize=1,
-        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP )
+        self.startup_stage = "KoboldCpp を起動中（実行環境を準備）"
+        self._proc = _launch_server(cmd, capture=True)
+        threading.Thread(target=self._read_output, args=(self._proc, echo), daemon=True).start()
         self.not_first_gen=False
 
         # 起動待ち（雑に少し待つ）
@@ -232,15 +307,7 @@ class KoboldCppBackend:
     def stop(self) -> str:
         if not self._proc:
             return "起動していません。"
-        if self._proc.poll() is None:
-            self._proc.send_signal(signal.CTRL_BREAK_EVENT)
-            self._proc.terminate()
-            try:
-                self._proc.wait(timeout=5)
-                self._proc.kill()
-                print(self._proc.poll())
-            except subprocess.TimeoutExpired:
-                self._proc.kill()
+        _stop_server(self._proc)
         self._proc = None
         return "終了しました。"
 
@@ -259,29 +326,18 @@ class KoboldCppBackend:
         cmd = [
             exepath,
             "--model", path,
+            "--host", "127.0.0.1",
             "--port", "5015",
             "--gpulayers", "0",
             "--contextsize", "2048"
         ]
-        # 環境によって引数が違うので、必要ならここを調整してください
-        self.comp_proc = subprocess.Popen(cmd,
-        text=True,
-        bufsize=1,
-        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP )
+        self.comp_proc = _launch_server(cmd)
         return "起動完了"
     
     def stop_aicompesser(self):
         if not self.comp_proc:
             return "起動していません。"
-        if self.comp_proc.poll() is None:
-            self.comp_proc.send_signal(signal.CTRL_BREAK_EVENT)
-            self.comp_proc.terminate()
-            try:
-                self.comp_proc.wait(timeout=5)
-                self.comp_proc.kill()
-                print(self.comp_proc.poll())
-            except subprocess.TimeoutExpired:
-                self.comp_proc.kill()
+        _stop_server(self.comp_proc)
         self.comp_proc = None
         return "終了しました。"
     

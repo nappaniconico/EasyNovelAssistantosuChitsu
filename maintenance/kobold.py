@@ -1,5 +1,7 @@
 import json
 import os
+import platform
+import sys
 from pathlib import Path
 import shutil
 import threading
@@ -13,6 +15,8 @@ _lock = threading.Lock()
 
 
 def latest():
+    if os.name != "nt" and (sys.platform != "linux" or platform.machine() not in ("x86_64", "AMD64")):
+        raise ValueError("自動取得は Windows / Linux x64 用です。対応するKoboldCppを別途指定してください")
     response = requests.get("https://api.github.com/repos/LostRuins/koboldcpp/releases/latest",
                             timeout=(10, 30))
     response.raise_for_status()
